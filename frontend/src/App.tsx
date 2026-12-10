@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
-import { Activity, ArrowUpRight, Calculator, Fingerprint, Globe2, ShieldCheck } from "lucide-react";
+import { Activity, ArrowUpRight, Calculator, Fingerprint, Globe2, ShieldCheck, FileText, ChevronRight } from "lucide-react";
 import { SupabaseAuthControls } from "./auth/SupabaseSession";
 
 const ForensicsEngine = lazy(() => import("./components/ForensicsEngine/ForensicsEngine").then(module => ({ default: module.ForensicsEngine })));
@@ -9,12 +9,12 @@ const PrivacyPolicyGenerator = lazy(() => import("./components/PrivacyPolicyGene
 const AssetPulseDashboard = lazy(() => import("./components/AssetPulse/AssetPulseDashboard").then(module => ({ default: module.AssetPulseDashboard })));
 type Tool = "forensics" | "storeshield" | "breach" | "policy-generator" | "assetpulse";
 
-const tools: { id: Tool; label: string; icon: typeof Activity }[] = [
-  { id: "forensics", label: "DFIR Log & Artifact Analyzer", icon: Fingerprint },
-  { id: "storeshield", label: "StoreShield App Auditor", icon: ShieldCheck },
-  { id: "breach", label: "Breach Liability Calculator", icon: Calculator },
-  { id: "policy-generator", label: "LexConsent AI", icon: ShieldCheck },
-  { id: "assetpulse", label: "AssetPulse Monitor", icon: Globe2 },
+const tools: { id: Tool; label: string; description: string; group: string; icon: typeof Activity }[] = [
+  { id: "forensics", label: "ForensiX", description: "DFIR log & artifact analysis", group: "Security operations", icon: Fingerprint },
+  { id: "storeshield", label: "StoreShield", description: "Application compliance audit", group: "Privacy & compliance", icon: ShieldCheck },
+  { id: "breach", label: "Breach liability", description: "Statutory exposure estimator", group: "Privacy & compliance", icon: Calculator },
+  { id: "policy-generator", label: "LexConsent", description: "Privacy notice generator", group: "Privacy & compliance", icon: FileText },
+  { id: "assetpulse", label: "AssetPulse", description: "Asset monitoring", group: "Security operations", icon: Globe2 },
 ];
 
 function toolFromLocation(): Tool {
@@ -63,50 +63,48 @@ function App() {
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
     window.history.pushState({}, "", `${url.pathname}${url.search}${url.hash}`);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
+
+  const selected = tools.find(item => item.id === tool)!;
+  const academyHref = new URL("../", new URL(import.meta.env.BASE_URL, window.location.origin)).pathname;
 
   return <div className="app-shell cyber-workspace">
     <a className="skip-link" href="#main-content">Skip to workbench</a>
     <header className="topbar cyber-topbar">
-      <a className="brand cyber-brand" href="/app/" aria-label="ForensiX CyberLab Suite">
-        <span className="brand-mark">FX</span>
-        <span>ForensiX<small>CYBERLAB SUITE</small></span>
+      <a className="brand cyber-brand" href={academyHref} aria-label="0x8Acure Academy">
+        <span className="brand-mark"><ShieldCheck size={21} strokeWidth={1.8}/></span>
+        <span>0x8Acure<small>CYBER LAB</small></span>
       </a>
-      <nav className="top-nav cyber-nav" aria-label="Security workbenches">
-        {tools.map(({ id, label, icon: Icon }) => <button
-          key={id}
-          type="button"
-          className={tool === id ? "nav-item active" : "nav-item"}
-          aria-current={tool === id ? "page" : undefined}
-          onClick={() => navigate(id)}
-        ><Icon size={16}/>{label}</button>)}
-      </nav>
-      <SupabaseAuthControls/>
-      <a className="academy-link" href="/" target="_self"><ArrowUpRight size={15}/> Back to DPDP Academy</a>
+      <span className="cyber-header-caption">Security workbench</span>
+      <div className="cyber-header-actions"><a className="academy-link" href={academyHref}>DPDP Academy <ArrowUpRight size={15}/></a><SupabaseAuthControls/></div>
     </header>
     <div className="app-layout cyber-layout">
       <aside className="sidebar cyber-sidebar">
-        <div className="sidebar-label">OPERATIONAL TOOLS</div>
-        {tools.map(({ id, label, icon: Icon }) => <button
-          key={id}
-          type="button"
-          className={tool === id ? "side-item active" : "side-item"}
-          aria-current={tool === id ? "page" : undefined}
-          onClick={() => navigate(id)}
-        ><Icon size={17}/><span>{label}</span></button>)}
-        <div className="sidebar-bottom"><span className="online-dot"/> LOCAL-FIRST WORKBENCH<p>Evidence and risk assessments stay in your browser.</p><a href="/" target="_self" className="legacy-link">Back to DPDP Academy <ArrowUpRight size={13}/></a></div>
+        <nav aria-label="Security workbenches">
+          {["Privacy & compliance", "Security operations"].map(group => <div className="workbench-nav-group" key={group}>
+            <div className="sidebar-label">{group}</div>
+            {tools.filter(item => item.group === group).map(({ id, label, description, icon: Icon }) => <button
+              key={id}
+              type="button"
+              className={tool === id ? "side-item active" : "side-item"}
+              aria-current={tool === id ? "page" : undefined}
+              onClick={() => navigate(id)}
+            ><Icon size={19} strokeWidth={1.7}/><span><strong>{label}</strong><small>{description}</small></span></button>)}
+          </div>)}
+        </nav>
+        <div className="sidebar-bottom"><p>Built for learning and authorized defensive security work.</p><a href={academyHref} className="legacy-link">Return to Academy <ArrowUpRight size={13}/></a></div>
       </aside>
       <main id="main-content" className="main-content cyber-main" tabIndex={-1}>
-        <div className="workbench-status"><span><Activity size={14}/> CYBER OPERATIONS · INDIA</span><span className="workbench-live"><i/> WORKBENCH READY</span></div>
+        <div className="workbench-status"><span>Cyber Lab <ChevronRight size={13}/> {selected.group} <ChevronRight size={13}/> <b>{selected.label}</b></span></div>
         <ModuleErrorBoundary key={tool}>
-          <Suspense fallback={<div className="panel content-loading" role="status">Loading security workbench…</div>}>
+          <Suspense fallback={<div className="panel content-loading" role="status">Loading {selected.label}…</div>}>
             {tool === "forensics" ? <ForensicsEngine/> : tool === "storeshield" ? <AppComplianceScanner/> : tool === "policy-generator" ? <PrivacyPolicyGenerator/> : tool === "assetpulse" ? <AssetPulseDashboard/> : <BreachEstimator/>}
           </Suspense>
         </ModuleErrorBoundary>
       </main>
     </div>
-    <footer className="app-footer cyber-footer"><span>ForensiX · Digital Forensics & Automated Incident Response Engine</span><span>Authorized defensive use only.</span></footer>
+    <footer className="app-footer cyber-footer"><span>0x8Acure · Cyber Lab</span><span>Authorized defensive use only.</span></footer>
   </div>;
 }
 
