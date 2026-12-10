@@ -149,15 +149,27 @@
   function home() {
     const current = DPDP_CURRICULUM.find(p => (p.modules||[]).flatMap(m=>m.rooms||[]).some(r=>!state.completed[r.id]));
     const earned = badges();
+    const total = allRooms().length;
+    const done = completedRooms();
+    const percent = Math.round(done / Math.max(total, 1) * 100);
+    const workbenches = [
+      ["breach", "01", "Breach liability", "Assess statutory exposure and potential penalties."],
+      ["forensics", "02", "Digital forensics", "Inspect logs and artifacts in the DFIR workbench."],
+      ["storeshield", "03", "App compliance", "Review an app against privacy and security requirements."],
+      ["policy-generator", "04", "Privacy notices", "Draft a structured privacy policy with LexConsent."],
+      ["assetpulse", "05", "Asset monitoring", "Explore the AssetPulse monitoring dashboard."]
+    ];
+    const currentRooms = current ? (current.modules||[]).flatMap(m=>m.rooms||[]) : [];
+    const currentDone = currentRooms.filter(r=>state.completed[r.id]).length;
     appEl.innerHTML =
-      '<section class="dashboard-head"><div><div class="eyebrow">0x8Acure · Dashboard</div><h1>Continue your DPDP training.</h1><p>Three ordered paths, official-source rooms, practical scenarios and cited challenges.</p></div>' +
-      '<div class="dash-actions"><button class="btn primary" data-action="continue">' + (current ? "Continue learning" : "Explore paths") + '</button><button class="btn ghost" data-action="paths">Path overview</button></div></section>' +
-      '<section class="metric-grid dashboard-metrics"><div class="metric"><b>' + state.xp + '</b><span>XP earned</span></div><div class="metric"><b>' + completedRooms() + '</b><span>Rooms completed</span></div><div class="metric"><b>' + (state.streak || 0) + '</b><span>Day streak</span></div><div class="metric"><b>' + earned.length + '</b><span>Badges</span></div></section>' +
-      '<section class="dashboard-grid"><div><div class="section-head"><div><h2>Current path</h2><p>' + (current ? esc(current.name) : "All paths complete") + '</p></div></div>' +
-      (current ? '<button class="path-card current-path" data-path="' + current.id + '"><div class="card-top"><span class="badge cyan">' + esc(current.level) + '</span><span class="badge">' + esc(current.tag) + '</span></div><h3>' + esc(current.name) + '</h3><p>' + esc(current.description) + '</p><div class="path-meta"><span>Continue in order</span><span>Official sources</span></div></button>' : '<div class="panel"><div class="notice">You have completed the available rooms.</div></div>') +
-      '</div><aside><div class="section-head"><div><h2>Badges</h2><p>Earned locally on this browser.</p></div></div><div class="badge-stack">' +
-      (earned.length ? earned.map(x=>'<span class="achievement"><b>0x8A</b>'+esc(x)+'</span>').join("") : '<div class="panel muted">Complete rooms to earn badges.</div>') +
-      '</div><div class="section-head"><div><h2>Leaderboard</h2><p>Opt in before viewing public rankings.</p></div></div><button class="panel optin-card" data-action="leaderboard"><b>View leaderboard</b><span>Participation is opt-in.</span></button></aside></section>';
+      '<section class="dashboard-head"><div><div class="eyebrow">Learning workspace / Overview</div><h1>Make privacy<br>part of your practice.</h1><p>Understand India’s data protection framework, practice real-world scenarios and apply your knowledge in security workbenches.</p><div class="dash-actions"><button class="btn primary" data-action="' + (current ? "continue" : "paths") + '">' + (current ? "Resume learning" : "Explore paths") + ' <span aria-hidden="true">→</span></button><button class="btn ghost" data-action="quiz">Practice a challenge</button></div></div><div class="academy-overview"><div class="academy-overview-top"><span>Your learning progress</span><span class="kicker">ROOMS</span></div><strong>' + done + '<small> / ' + total + '</small></strong><div class="progress-track" role="progressbar" aria-label="Rooms completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><div class="progress-fill" style="width:' + percent + '%"></div></div><div class="academy-overview-bottom"><span>' + percent + '% completed</span><button class="text-action" data-action="progress">View progress →</button></div></div></section>' +
+      '<section class="metric-grid dashboard-metrics" aria-label="Learning statistics"><div class="metric"><span>Experience points</span><b>' + esc(state.xp) + '</b></div><div class="metric"><span>Rooms completed</span><b>' + done + '</b></div><div class="metric"><span>Day streak</span><b>' + esc(state.streak || 0) + '</b></div><div class="metric"><span>Badges earned</span><b>' + earned.length + '</b></div></section>' +
+      '<section class="dashboard-grid"><div><div class="section-head"><div><h2>Continue learning</h2><p>Pick up where you left off.</p></div><button class="text-action" data-action="paths">All paths →</button></div>' +
+      (current ? '<button class="path-card current-path" data-path="' + esc(current.id) + '"><div class="card-top"><span class="badge cyan">' + esc(current.level) + '</span><span class="kicker">' + currentDone + ' / ' + currentRooms.length + ' rooms</span></div><h3>' + esc(current.name) + '</h3><p>' + esc(current.description) + '</p><div class="progress-track"><div class="progress-fill" style="width:' + Math.round(currentDone/Math.max(currentRooms.length,1)*100) + '%"></div></div><div class="path-meta"><span>Official-source curriculum</span><span>Open path →</span></div></button>' : '<div class="panel"><div class="notice">You have completed the available rooms.</div></div>') +
+      '</div><aside><div class="section-head"><div><h2>Achievements</h2><p>Your milestones in this browser.</p></div></div><div class="badge-stack">' +
+      (earned.length ? earned.map(x=>'<span class="achievement"><b>0x8A</b>'+esc(x)+'</span>').join("") : '<div class="panel muted">Complete a room to earn your first badge.</div>') +
+      '</div><button class="panel optin-card" data-action="leaderboard"><b>Explore leaderboard →</b><span>Public ranking is opt-in.</span></button></aside></section>' +
+      '<section class="academy-workbenches"><div class="section-head"><div><h2>Security workbenches</h2><p>Put privacy and defensive security concepts into practice.</p></div><a class="text-action" href="app/">Open Cyber Lab →</a></div><div class="workbench-list">' + workbenches.map(([id,n,title,description])=>'<a class="workbench-row" href="app/?view='+id+'"><span class="workbench-number">'+n+'</span><span><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small></span><span class="workbench-arrow" aria-hidden="true">↗</span></a>').join("") + '</div></section>';
   }
 
   function paths() {
@@ -726,6 +738,11 @@
 
   function render() {
     save();
+    const navView = ["path", "module", "room"].includes(view) ? "paths" : view === "quizRun" ? "quiz" : view;
+    document.querySelectorAll(".nav-links [data-action]").forEach(button => {
+      if (button.dataset.action === navView) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
     if (view === "paths") paths();
     else if (view === "path") pathView();
     else if (view === "module") {
