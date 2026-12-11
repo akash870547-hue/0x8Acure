@@ -1,5 +1,5 @@
 (() => {
-  const LS = "dpdp-platform-v4";
+  const LS = window.DPDP_PROGRESS_KEY || "dpdp-platform-v4";
   const originalSet = localStorage.setItem.bind(localStorage);
   let syncing = false;
   let mergingLocalState = false;
@@ -74,10 +74,10 @@
 
   async function syncProgress() {
     const client = window.DPDP_AUTH?.client;
-    if (!client || syncing) return;
+    if (!client || syncing || window.DPDP_AUTH?.status !== "authenticated") return;
     const { data, error } = await client.auth.getSession();
     if (error) throw error;
-    if (!data.session?.user) return;
+    if (!data.session?.user || data.session.user.id !== window.DPDP_AUTH?.user?.id || data.session.user.id !== window.DPDP_PROGRESS_OWNER) return;
     syncing = true;
     try {
       await loadAndMerge(client, data.session.user.id);
