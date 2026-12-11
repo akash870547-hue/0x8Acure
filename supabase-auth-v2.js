@@ -61,7 +61,7 @@
     }
     if(kind==="account"&&api.user){
       card("Your account","Manage your 0x8Acure session.",'<dl class="auth-account-data"><div><dt>Username</dt><dd>'+esc(profile?.username)+'</dd></div><div><dt>Email</dt><dd>'+esc(api.user.email)+'</dd></div><div><dt>Role</dt><dd>'+esc(api.role)+'</dd></div></dl><button class="btn primary auth-submit" id="signout" type="button">Sign out</button>'+links(link("back","Back to Academy")));
-      bind("signout",()=>run(async()=>{const {error}=await sb.auth.signOut();if(error)throw error;clearLegacy();location.replace(url("login"))}));bind("back",()=>location.assign(root));return
+      bind("signout",()=>run(async()=>{const {error}=await sb.auth.signOut();if(error)throw error;clearLegacy();location.replace(url("login"))}));bind("back",()=>location.assign(returnTo()||root));return
     }
     if(kind==="reset"){
       if(!recovering||!session){card("Reset link unavailable","Open a fresh password reset link from your email.",links(link("forgot","Request a new link")+link("login","Sign in")));bind("forgot",()=>setMode("forgot"));bind("login",()=>setMode("login"));return}
@@ -88,6 +88,7 @@
         else {setMode("login");message("Check your email to verify your account before signing in.",true)}
       }else{
         const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw Error("Sign-in failed. Check your email and password, or verify your email.");
+        if(data.user)localStorage.setItem("0x8acure-session-start:"+data.user.id,String(Date.now()));
         await validate(data.session);if(api.user)complete();else throw Error("Your account could not be verified. Contact the administrator if this continues.");
       }
     });
@@ -113,6 +114,7 @@
     if(started&&p.data.session_revoked_at&&Date.parse(p.data.session_revoked_at)>started){publish("anonymous");await sb.auth.signOut({scope:"local"});localStorage.removeItem(key);return}
     if(!started)localStorage.setItem(key,String(Date.now()));
     session=next;profile=p.data;publish("authenticated");
+    if(!mode()&&window.DPDP_PROGRESS_OWNER!==user.id){location.reload();return}
     window.dispatchEvent(new CustomEvent("0x8acure:supabase-session-ready"));
   }
   async function init(){
@@ -122,7 +124,7 @@
     const recoveryHint=mode()==="reset";
     sb.auth.onAuthStateChange((event,next)=>{
       if(event==="PASSWORD_RECOVERY"){recovering=true;session=next;publish("anonymous");if(mode()!=="reset")history.replaceState({},document.title,url("reset"));render();return}
-      if(event==="SIGNED_OUT"){++epoch;session=null;profile=null;publish("anonymous");if(mode()==="account"||mode()==="admin")setMode("login");return}
+      if(event==="SIGNED_OUT"){++epoch;if(session?.user?.id)localStorage.removeItem("0x8acure-session-start:"+session.user.id);session=null;profile=null;publish("anonymous");if(mode()==="account"||mode()==="admin")setMode("login");else if(!mode()&&window.DPDP_PROGRESS_OWNER)location.reload();return}
       if(event==="INITIAL_SESSION"||busy||recovering||recoveryHint)return;
       setTimeout(async()=>{try{await validate(next);if(mode())render()}catch{publish("anonymous");render()}},0)
     });
