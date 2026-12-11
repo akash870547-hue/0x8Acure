@@ -86,6 +86,7 @@ function App() {
             <div className="sidebar-label">{group}</div>
             {tools.filter(item => item.group === group).map(({ id, label, description, icon: Icon }) => <button
               key={id}
+              data-tool={id}
               type="button"
               className={tool === id ? "side-item active" : "side-item"}
               aria-current={tool === id ? "page" : undefined}
