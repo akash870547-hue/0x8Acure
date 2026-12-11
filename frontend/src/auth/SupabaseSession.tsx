@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabaseClient } from "../lib/supabaseClient";
 
@@ -79,66 +79,12 @@ export function useSupabaseSession() {
 
 export function SupabaseAuthControls() {
   const auth = useSupabaseSession();
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [consented, setConsented] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function run(action: () => Promise<void>) {
-    setError(""); setMessage(""); setBusy(true);
-    try { await action(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Supabase authentication failed."); }
-    finally { setBusy(false); }
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    await run(async () => {
-      if (mode === "signup") {
-        if (!consented) throw new Error("Accept the privacy notice to create an account.");
-        await auth.signUp(email, password, fullName);
-        setMessage("Account created. Confirm your email using the link we sent before signing in.");
-        setMode("signin");
-      } else await auth.signIn(email, password);
-    });
-  }
-
+  const accountUrl = new URL("../", new URL(import.meta.env.BASE_URL, window.location.origin));
+  accountUrl.searchParams.set("auth", auth.user ? "account" : "login");
+  accountUrl.searchParams.set("next", window.location.pathname + window.location.search);
   return <div className="supabase-auth-control">
-    <button type="button" className="ap-auth-trigger" onClick={() => { setOpen(true); setError(""); setMessage(""); }}>
-      {auth.user ? auth.user.email || "Account" : "Sign in"}
-    </button>
-    {open && <div className="ap-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <section className="ap-modal ap-session-modal" role="dialog" aria-modal="true" aria-labelledby="session-title">
-        <button className="ap-modal-close" aria-label="Close sign in" onClick={() => setOpen(false)}>×</button>
-        {auth.user ? <>
-          <span className="ap-kicker">SUPABASE ACCOUNT</span><h2 id="session-title">Signed in</h2>
-          <p>{auth.user.email}</p>
-          <div className="ap-modal-actions"><button className="ap-button secondary" onClick={() => setOpen(false)}>Close</button><button className="ap-button primary" disabled={busy} onClick={() => void run(auth.signOut)}>Sign out</button></div>
-        </> : <>
-          <span className="ap-kicker">0X8ACURE ACCOUNT</span><h2 id="session-title">{mode === "signup" ? "Create your account" : "Sign in to your account"}</h2>
-          <p>Supabase Auth provides a shared session for the learning platform and Cyber Lab.</p>
-          <form className="ap-auth-form" onSubmit={submit}>
-            {mode === "signup" && <label>Full name<input autoComplete="name" required value={fullName} onChange={(event) => setFullName(event.target.value)}/></label>}
-            <label>Email<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)}/></label>
-            {mode === "signin" && <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)}/></label>}
-            {mode === "signup" && <label className="ap-consent"><input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)}/><span>I have read the privacy notice and agree to create an account.</span></label>}
-            <button className="ap-button primary" type="submit" disabled={busy}>{mode === "signup" ? "Create account" : "Sign in with password"}</button>
-          </form>
-          {mode === "signin" && <div className="ap-session-actions">
-            <button className="ap-link-button" disabled={busy || !email} onClick={() => void run(async () => { await auth.sendMagicLink(email); setMessage("Magic link sent. Check your email to finish signing in."); })}>Send magic link</button>
-            <label className="ap-consent ap-oauth-consent"><input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)}/><span>I have read the privacy notice and agree to sign in.</span></label>
-            <button className="ap-button secondary" disabled={busy || !consented} onClick={() => void run(auth.signInWithGithub)}>Continue with GitHub</button>
-          </div>}
-          <button className="ap-link-button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setMessage(""); }}>{mode === "signin" ? "Create an account" : "Already registered? Sign in"}</button>
-          {error && <p className="ap-feedback error" role="alert">{error}</p>}
-          {message && <p className="ap-feedback notice" role="status">{message}</p>}
-        </>}
-      </section>
-    </div>}
+    <a className="ap-auth-trigger" href={accountUrl.href} aria-label={auth.user ? "Manage account" : "Sign in to 0x8Acure"}>
+      {auth.user ? "Account" : "Sign in"}
+    </a>
   </div>;
 }
