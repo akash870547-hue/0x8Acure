@@ -1,5 +1,17 @@
 (() => {
-  const LS = "dpdp-platform-v4";
+  // The cached identity selects a local namespace only; it grants no authentication.
+  let owner="";
+  try {
+    const config=window.SUPABASE_CONFIG;
+    if(config?.url){
+      const storageKey="sb-"+new URL(config.url).hostname.split(".")[0]+"-auth-token";
+      const cached=JSON.parse(localStorage.getItem(storageKey)||"null");
+      if(typeof cached?.user?.id==="string" && /^[a-f0-9-]{36}$/i.test(cached.user.id))owner=cached.user.id;
+    }
+  } catch {}
+  const LS = owner ? "dpdp-platform-v4:"+owner : "dpdp-platform-v4";
+  window.DPDP_PROGRESS_OWNER=owner;
+  window.DPDP_PROGRESS_KEY=LS;
   let saved = {};
   try {
     const raw = localStorage.getItem(LS);
