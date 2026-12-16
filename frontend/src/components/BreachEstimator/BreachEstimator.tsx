@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Activity, AlertTriangle, ArrowUpRight, BadgeCheck, Check, CreditCard, Download, FileText, Gauge,
+  Activity, AlertTriangle, ArrowUpRight, BadgeCheck, Check, Download, FileText, Gauge,
   History, LoaderCircle, Save, Shield, ShieldAlert, Sparkles,
 } from "lucide-react";
 import { useSupabaseSession } from "../../auth/SupabaseSession";
 import { supabaseClient } from "../../lib/supabaseClient";
-import { startCheckout, type ServiceType } from "../../services/paymentService";
+import {ReportCheckout} from "../Billing";
 
 type Tier = "Startup / MSME" | "Regular Data Fiduciary" | "Significant Data Fiduciary";
 type Scale = "<1,000" | "10,000" | "100,000" | "1,000,000+";
@@ -112,7 +112,6 @@ export function BreachEstimator() {
   const [savedAssessments, setSavedAssessments] = useState<SavedAssessment[]>([]);
   const [selectedHistory, setSelectedHistory] = useState<SavedAssessment | null>(null);
   const [assessmentBusy, setAssessmentBusy] = useState(false);
-  const [paymentBusy, setPaymentBusy] = useState(false);
   const [serviceNotice, setServiceNotice] = useState("");
   const [serviceError, setServiceError] = useState("");
 
@@ -199,26 +198,6 @@ export function BreachEstimator() {
     setMemoOpen(true);
     void saveAssessment(generated);
   };
-  const checkout = async (serviceType: ServiceType) => {
-    if (!session) {
-      setServiceError("Sign in with Supabase before starting checkout.");
-      document.querySelector<HTMLElement>(".ap-auth-trigger")?.click();
-      return;
-    }
-    setPaymentBusy(true); setServiceError(""); setServiceNotice("");
-    try {
-      await startCheckout(session, serviceType, ({ service_type }) => {
-        setPaymentBusy(false);
-        setServiceNotice(service_type === "pro_dpdp_pack" ? "Payment verified. Your Pro DPDPA Pack is unlocked." : "Payment verified. Your Instant Audit Report is unlocked.");
-      }, () => setPaymentBusy(false), (message) => {
-        setPaymentBusy(false);
-        setServiceError(message);
-      });
-    } catch (error) {
-      setPaymentBusy(false);
-      setServiceError(error instanceof Error ? error.message : "Could not start Razorpay checkout.");
-    }
-  };
   const downloadMemo = () => {
     const url = URL.createObjectURL(new Blob([memo], { type: "text/markdown;charset=utf-8" }));
     const link = document.createElement("a");
@@ -296,10 +275,7 @@ export function BreachEstimator() {
           {user && <button type="button" className="ap-button secondary" onClick={() => void loadSavedAssessments().catch((error: unknown) => setServiceError(error instanceof Error ? error.message : "Could not refresh history."))}>Refresh history</button>}
           {savedAssessments.length ? <div className="ap-history-list">{savedAssessments.map((item) => <button type="button" key={item.id} className={`ap-history-item${selectedHistory?.id === item.id ? " active" : ""}`} onClick={() => setSelectedHistory(item)}><strong>{item.organization_tier}</strong><span>{new Date(item.created_at).toLocaleDateString()} · {item.affected_count.toLocaleString()} people · Risk {item.risk_score}</span></button>)}</div> : <p className="muted-note">No saved assessments yet.</p>}
         </section>
-        <div className="ap-audit-checkout">
-          <button className="btn secondary" type="button" disabled={paymentBusy} onClick={() => void checkout("instant_audit_report")}><CreditCard size={16}/>{paymentBusy ? "Opening checkout…" : "Unlock Instant Audit Report · ₹299"}</button>
-          <button className="btn primary" type="button" disabled={paymentBusy} onClick={() => void checkout("pro_dpdp_pack")}><CreditCard size={16}/>{paymentBusy ? "Opening checkout…" : "Buy Pro DPDPA Pack · ₹999"}</button>
-        </div>
+        <ReportCheckout sku="instant_audit_report" input={{tier:scenario.tier,data:scenario.data,principalCount:scenario.principalCount,vector:scenario.vector,controls:scenario.controls,contained:scenario.contained}}/>
         <a className="audit-cta" href="mailto:?subject=DPDPA%20%26%20VAPT%20Security%20Audit"><span><b>Book a Formal DPDPA & VAPT Security Audit</b><small>Opens an email draft to share with your DPDPA/VAPT security advisor.</small></span><ArrowUpRight size={18}/></a>
       </aside>
     </div>

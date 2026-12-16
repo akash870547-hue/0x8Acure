@@ -119,7 +119,7 @@ The Study Materials view is available in the Cyber Lab. It reads data/materialsD
 
 ## Render deployment
 
-The confirmed target is the Render web service [0x8acure-dpdp-ctf](https://zerox8acure-dpdp-ctf.onrender.com) in My Workspace. It runs npm start from main. Keep VITE_API_BASE_URL empty there to use same-origin Express. GitHub Pages only hosts static files. The current Vercel configuration exposes the Razorpay function and static frontend. Both static hosts require a separate Express origin for the rest of the API.
+The confirmed target is the Render web service [0x8acure-dpdp-ctf](https://zerox8acure-dpdp-ctf.onrender.com) in My Workspace. It runs npm start from main. Keep VITE_API_BASE_URL empty there to use same-origin Express. GitHub Pages only hosts static files. Vercel serves the static frontend and redirects legacy checkout calls to Express. Both static hosts require a separate Express origin for the rest of the API.
 
 render.yaml defines the Express web service and PostgreSQL database. Set Supabase server and Vite public variables in the Render dashboard, set the deployed HTTPS origin in CORS_ORIGINS, and use the generated Render database URL. The build generates Prisma Client; the pre-deploy command migrates and seeds PostgreSQL.
 
@@ -128,3 +128,35 @@ render.yaml defines the Express web service and PostgreSQL database. Set Supabas
 The original UI and endpoints remain at /, including DPDP learning paths, cited room quizzes, progress sync, certificates, Google OAuth, theme toggle, and the existing admin workflow. The Cyber Lab is an additional application at /app/.
 
 Primary-source references used by the DPDP learning content: [DPDP Act 2023](https://www.meity.gov.in/writereaddata/files/Digital%20Personal%20Data%20Protection%20Act%202023.pdf) and [DPDP Rules 2025](https://www.meity.gov.in/documents/act-and-policies/digital-personal-data-protection-rules-2025).
+
+## Phase 1 billing
+
+Express on Render is the billing writer. GitHub Pages and Vercel must point both public API origin settings at Express. Allow the exact frontend origins in CORS_ORIGINS. Use /app/?view=pricing for pricing, downloads and the Terms, Privacy and Refund drafts. These pages require owner and legal review before publication.
+
+| Product | Tax-inclusive INR | Sales |
+| --- | --- | --- |
+| Instant Audit Report | ₹299 per report | Active |
+| StoreShield full report | ₹299 per report | Active |
+| AssetPulse Pro | ₹499 monthly | Active |
+| DPDPForge Pack | ₹999 once | Inactive until Phase 2 |
+| LaunchAudit | ₹399 per report | Inactive until Phase 3 |
+| VendorGuard | ₹799 monthly | Inactive until Phase 4 |
+| TeamDrill | ₹999 monthly per team of up to 25 | Inactive until Phase 5 |
+| All-engine bundle | ₹1,999 monthly | Inactive until Phase 3 |
+
+The original Pro DPDPA Pack code is reserved for historical records. The application never treats a profile tier as proof of a new purchase. Existing free previews, the JSON input draft, the estimator memo and LexConsent remain separate from paid reports.
+
+### Deployment and reconciliation
+
+1. Back up both databases. Check the actual Prisma DATABASE_URL and Supabase project. They may be separate. Use a private application database role and keep service-role credentials out of browser settings. Apply npm run db:migrate in staging first. The additive migration installs all six tables, prices in paise and a nullable unique Supabase UUID mapping. No legacy tables are removed.
+2. Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, JWT_SECRET, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET and RAZORPAY_PRO_PLAN_ID on Express. Use a monthly INR plan for ₹499. The server checks the plan amount and interval before creating a subscription. Keep ALLOW_DEMO_UNLOCK=false. Production refuses to start if enabled. Local demo creation is a separate authenticated endpoint, never a fallback when checkout fails.
+3. Run npm run billing:migrate for a read-only inventory before switching writers. Review the output privately. Check unconfirmed accounts, different UUIDs with matching emails, unmatched payments, legacy Pro/Enterprise/Agency grants, missing report inputs and partial refunds. Resolve identity conflicts through verified account records. Do not infer ownership from an email match. The importer reads Supabase Auth, transactions, subscriptions and profiles and reconciles payment IDs and current subscription invoices with Razorpay.
+4. During cutover, pause old checkout writes, rerun the inventory and run npm run billing:migrate -- --apply only on the intended database after review. Reconcile again after any in-flight payments. Repeating the import reuses provider IDs. Existing report inputs were never stored with legacy payments, so keep legacy delivery available and resolve those entries manually. Preserve legacy subscription rows for unmatched accounts. Confirm paid accounts and totals before retiring the old writers.
+5. Configure the [Razorpay signed webhook](https://razorpay.com/docs/webhooks/validate-test/) on the Express origin at /api/payments/razorpay/webhook. The previous /api/asset-monitor/razorpay/webhook path is an alias. Use one destination with the matching secret. Subscribe to payment.captured, order.paid, refund.processed, payment.refunded, subscription.charged, subscription.cancelled, subscription.completed and subscription.expired. Verify checkout, closed-browser delivery, renewals, duplicates and refunds in Razorpay test mode before enabling live sales.
+6. Monitor billing_events for manual_review entries and subscription sync errors. A confirmed full refund revokes that payment's entitlement. Partial refunds are for manual review. A cancelled subscription retains its paid period. New subscription access requires a confirmed charge. Express projects current AssetPulse limits to Supabase for its existing database triggers and retries pending updates each minute. Supabase transactions and profile tiers remain historical records. If cutover must be reversed, pause checkout, preserve the billing ledger, reconcile new payments and refunds and restore the previous application only after checking access projections. Do not drop the billing tables.
+
+### Report access and tests
+
+The order records the report inputs before checkout. A verified capture creates the owned PostgreSQL artifact without a browser callback. The original purchase starts a 90-day access period. Corrections replace the current report up to three times within 30 days for the same normalized organisation, domain or StoreShield application name. Re-enter the matching name in the original tool to correct inputs. Downloads require an authenticated owner and an active paid entitlement at both token issue and redemption. The format-specific token expires after two minutes. PDF, DOCX and HTML are rendered in memory. No persistent filesystem or storage bucket is required.
+
+For billing integration tests use a separate disposable PostgreSQL database named billing_test. Set DATABASE_URL and BILLING_TEST_DATABASE_URL to that same test database, run npm run db:generate, npm run db:migrate and npm run test:billing. Tests create synthetic records and simulate provider and Supabase responses. The standard npm test command runs the platform checks after npm run build. CI runs the database suite separately.

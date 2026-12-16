@@ -7,13 +7,15 @@ const AppComplianceScanner = lazy(() => import("./components/AppComplianceScanne
 const BreachEstimator = lazy(() => import("./components/BreachEstimator/BreachEstimator").then(module => ({ default: module.BreachEstimator })));
 const PrivacyPolicyGenerator = lazy(() => import("./components/PrivacyPolicyGenerator/PrivacyPolicyGenerator").then(module => ({ default: module.PrivacyPolicyGenerator })));
 const AssetPulseDashboard = lazy(() => import("./components/AssetPulse/AssetPulseDashboard").then(module => ({ default: module.AssetPulseDashboard })));
-type Tool = "forensics" | "storeshield" | "breach" | "policy-generator" | "assetpulse";
+const Billing = lazy(() => import("./components/Billing").then(m=>({default:m.Billing})));
+type Tool = "pricing" | "forensics" | "storeshield" | "breach" | "policy-generator" | "assetpulse";
 
 const tools: { id: Tool; label: string; description: string; group: string; icon: typeof Activity }[] = [
   { id: "forensics", label: "ForensiX", description: "DFIR log & artifact analysis", group: "Security operations", icon: Fingerprint },
   { id: "storeshield", label: "StoreShield", description: "Application compliance audit", group: "Privacy & compliance", icon: ShieldCheck },
   { id: "breach", label: "Breach liability", description: "Statutory exposure estimator", group: "Privacy & compliance", icon: Calculator },
   { id: "policy-generator", label: "LexConsent", description: "Privacy notice generator", group: "Privacy & compliance", icon: FileText },
+  { id: "pricing", label: "Pricing & purchases", description: "Plans and reports", group: "Account", icon: FileText },
   { id: "assetpulse", label: "AssetPulse", description: "Asset monitoring", group: "Security operations", icon: Globe2 },
 ];
 
@@ -21,6 +23,7 @@ function toolFromLocation(): Tool {
   const view = new URLSearchParams(window.location.search).get("view");
   if (view === "storeshield" || view === "compliance") return "storeshield";
   if (view === "policy-generator") return "policy-generator";
+  if (view === "pricing") return "pricing";
   if (view === "assetpulse") return "assetpulse";
   if (view === "breach" || view === "estimator") return "breach";
   return "forensics";
@@ -61,6 +64,7 @@ function App() {
   const navigate = (next: Tool) => {
     setTool(next);
     const url = new URL(window.location.href);
+    url.searchParams.delete("page");
     url.searchParams.set("view", next);
     window.history.pushState({}, "", `${url.pathname}${url.search}${url.hash}`);
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -82,7 +86,7 @@ function App() {
     <div className="app-layout cyber-layout">
       <aside className="sidebar cyber-sidebar">
         <nav aria-label="Security workbenches">
-          {["Privacy & compliance", "Security operations"].map(group => <div className="workbench-nav-group" key={group}>
+          {["Privacy & compliance", "Security operations","Account"].map(group => <div className="workbench-nav-group" key={group}>
             <div className="sidebar-label">{group}</div>
             {tools.filter(item => item.group === group).map(({ id, label, description, icon: Icon }) => <button
               key={id}
@@ -100,7 +104,7 @@ function App() {
         <div className="workbench-status"><span>Cyber Lab <ChevronRight size={13}/> {selected.group} <ChevronRight size={13}/> <b>{selected.label}</b></span></div>
         <ModuleErrorBoundary key={tool}>
           <Suspense fallback={<div className="panel content-loading" role="status">Loading {selected.label}…</div>}>
-            {tool === "forensics" ? <ForensicsEngine/> : tool === "storeshield" ? <AppComplianceScanner/> : tool === "policy-generator" ? <PrivacyPolicyGenerator/> : tool === "assetpulse" ? <AssetPulseDashboard/> : <BreachEstimator/>}
+            {tool === "pricing" ? <Billing/> : tool === "forensics" ? <ForensicsEngine/> : tool === "storeshield" ? <AppComplianceScanner/> : tool === "policy-generator" ? <PrivacyPolicyGenerator/> : tool === "assetpulse" ? <AssetPulseDashboard/> : <BreachEstimator/>}
           </Suspense>
         </ModuleErrorBoundary>
       </main>

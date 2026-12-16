@@ -33,6 +33,11 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/0x8acure?schema=public
       SUPABASE_URL:
+      ALLOW_DEMO_UNLOCK: ${ALLOW_DEMO_UNLOCK:-false}
+      RAZORPAY_KEY_ID:
+      RAZORPAY_KEY_SECRET:
+      RAZORPAY_WEBHOOK_SECRET:
+      RAZORPAY_PRO_PLAN_ID:
       SUPABASE_SERVICE_ROLE_KEY:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-0x8acure-admin}

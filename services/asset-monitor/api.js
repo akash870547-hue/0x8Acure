@@ -1,4 +1,6 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {assetPlan} from "../payments/ledger.js";
+import {getPrisma} from "../../lib/prisma.js";
+import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import { createClient } from "@supabase/supabase-js";
 
@@ -10,11 +12,6 @@ const validDomain = (value) => {
   return domain;
 };
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
-const equalHex = (left, right) => {
-  const a = Buffer.from(left || "", "hex");
-  const b = Buffer.from(right || "", "hex");
-  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
-};
 const isConfigured = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const messageFrom = (error) => error?.message || "AssetPulse request failed.";
 
@@ -55,7 +52,7 @@ export function createAssetMonitorApi() {
     if (countFailure) return res.status(500).json({ error: messageFrom(countFailure.error) });
     res.json({
       domains: (domains.data || []).map((domain) => ({ ...domain, asset_count: counts.find((result) => result.id === domain.id)?.count || 0 })),
-      subscription: subscription.data || { plan_tier: "free", max_domains: 2, status: "active" },
+      subscription: (await assetPlan(getPrisma(),user.id)) || subscription.data || { plan_tier: "free", max_domains: 2, status: "active" },
       destinations: destinations.data
     });
   });
@@ -117,47 +114,6 @@ export function createAssetMonitorApi() {
     res.json({ ok: true });
   });
 
-  router.post("/subscriptions", async (req, res) => {
-    const planId = process.env.RAZORPAY_PRO_PLAN_ID;
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!planId || !keyId || !keySecret) return res.status(503).json({ error: "Razorpay subscriptions are not configured." });
-    const { data: existing, error: readError } = await req.assetPulse.supabase.from("subscriptions").select("plan_tier,status").eq("user_id", req.assetPulse.user.id).maybeSingle();
-    if (readError) return res.status(500).json({ error: messageFrom(readError) });
-    if (existing?.plan_tier === "pro" && existing.status === "active") return res.status(409).json({ error: "Your Pro subscription is already active." });
-    try {
-      const response = await fetch("https://api.razorpay.com/v1/subscriptions", {
-        method: "POST",
-        headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ plan_id: planId, total_count: 120, quantity: 1, customer_notify: 1, notes: { assetpulse_user_id: req.assetPulse.user.id, plan_tier: "pro" } })
-      });
-      const payload = await response.json();
-      if (!response.ok) return res.status(502).json({ error: payload?.error?.description || "Razorpay could not create the subscription." });
-      res.status(201).json({ subscriptionId: payload.id, keyId });
-    } catch (error) {
-      console.error("AssetPulse Razorpay subscription creation failed.", error);
-      res.status(502).json({ error: "Razorpay is temporarily unavailable." });
-    }
-  });
-
-  router.post("/subscriptions/verify", async (req, res) => {
-    const { razorpay_subscription_id: subscriptionId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body || {};
-    const secret = process.env.RAZORPAY_KEY_SECRET;
-    if (!secret || typeof subscriptionId !== "string" || typeof paymentId !== "string" || typeof signature !== "string") {
-      return res.status(400).json({ error: "Razorpay verification details are incomplete." });
-    }
-    const expected = createHmac("sha256", secret).update(`${subscriptionId}|${paymentId}`).digest("hex");
-    if (!equalHex(signature, expected)) return res.status(400).json({ error: "Razorpay payment signature is invalid." });
-    const { data: previous, error: readError } = await req.assetPulse.supabase.from("subscriptions").select("status").eq("user_id", req.assetPulse.user.id).maybeSingle();
-    if (readError) return res.status(500).json({ error: messageFrom(readError) });
-    const { data: userSubscription, error } = await req.assetPulse.supabase.from("subscriptions").upsert({
-      user_id: req.assetPulse.user.id, razorpay_subscription_id: subscriptionId,
-      plan_tier: "pro", max_domains: 15, status: previous?.status === "active" ? "active" : "pending", updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" }).select("plan_tier,max_domains,status").single();
-    if (error) return res.status(500).json({ error: messageFrom(error) });
-    res.json({ subscription: userSubscription });
-  });
-
   router.post("/telegram/webhook", async (req, res) => {
     const configuredSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
     if (!configuredSecret || req.get("x-telegram-bot-api-secret-token") !== configuredSecret) return res.sendStatus(401);
@@ -192,35 +148,6 @@ export function createAssetMonitorApi() {
     }
     const sent = await sendTelegram([String(chatId)], "✅ AssetPulse test notification received. Your chat is linked and will receive new-asset alerts here.");
     if (!sent) console.error("AssetPulse linked Telegram chat, but delivery of the confirmation test failed.");
-    res.sendStatus(200);
-  });
-
-  router.post("/razorpay/webhook", async (req, res) => {
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    const signature = req.get("x-razorpay-signature") || "";
-    if (!secret || !req.rawBody) return res.status(503).json({ error: "Razorpay webhook verification is not configured." });
-    if (!isConfigured()) return res.status(503).json({ error: "AssetPulse Supabase service is not configured." });
-    const expected = createHmac("sha256", secret).update(req.rawBody).digest("hex");
-    if (!equalHex(signature, expected)) return res.sendStatus(401);
-    const event = req.body?.event;
-    const subscription = req.body?.payload?.subscription?.entity;
-    if (!subscription?.id) return res.sendStatus(200);
-    const userId = subscription.notes?.assetpulse_user_id;
-    if (!userId) return res.sendStatus(200);
-    const isActive = event === "subscription.activated" || event === "subscription.charged";
-    const isEnded = ["subscription.cancelled", "subscription.halted", "subscription.completed"].includes(event);
-    if (isActive || isEnded) {
-      const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const { error } = await supabase.from("subscriptions").upsert({
-        user_id: userId, razorpay_subscription_id: subscription.id,
-        plan_tier: isActive ? "pro" : "free", max_domains: isActive ? 15 : 2,
-        status: isActive ? "active" : "cancelled", updated_at: new Date().toISOString()
-      }, { onConflict: "user_id" });
-      if (error) {
-        console.error("AssetPulse Razorpay webhook could not update subscription.", error);
-        return res.sendStatus(500);
-      }
-    }
     res.sendStatus(200);
   });
 

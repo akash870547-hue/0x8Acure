@@ -8,67 +8,70 @@ datasource db {
 }
 
 model User {
-  id        String   @id @db.Uuid
-  email     String   @unique
-  username  String   @unique
-  role      String   @default("user")
-  xp        Int      @default(0)
-  avatarUrl String?  @map("avatar_url")
-  createdAt DateTime @default(now()) @map("created_at")
-  projects  Project[]
-  attempts  QuizAttempt[]
-  messages  Message[]
+  id             String         @id @db.Uuid
+  email          String         @unique
+  username       String         @unique
+  role           String         @default("user")
+  xp             Int            @default(0)
+  avatarUrl      String?        @map("avatar_url")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  projects       Project[]
+  attempts       QuizAttempt[]
+  messages       Message[]
+  supabaseUserId String?        @unique @db.Uuid
+  orders         Order[]
+  subscriptions  Subscription[]
 
   @@map("cyber_users")
 }
 
 model Project {
-  id             String   @id @default(uuid()) @db.Uuid
-  title          String
-  slug           String   @unique
-  summary        String
-  content        String   @db.Text
-  tags           String[]
-  repoUrl        String?  @map("repo_url")
-  liveUrl        String?  @map("live_url")
-  featured       Boolean  @default(false)
-  published      Boolean  @default(false)
-  createdById    String?  @map("created_by") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
-  createdBy      User?    @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  slug        String   @unique
+  summary     String
+  content     String   @db.Text
+  tags        String[]
+  repoUrl     String?  @map("repo_url")
+  liveUrl     String?  @map("live_url")
+  featured    Boolean  @default(false)
+  published   Boolean  @default(false)
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   @@index([published, featured])
   @@map("cyber_projects")
 }
 
 model Quiz {
-  id          String     @id @default(uuid()) @db.Uuid
+  id          String        @id @default(uuid()) @db.Uuid
   title       String
-  slug        String     @unique
+  slug        String        @unique
   description String
   category    String
   difficulty  String
-  isActive    Boolean    @default(false) @map("is_active")
-  timeLimit   Int        @default(30) @map("time_limit")
+  isActive    Boolean       @default(false) @map("is_active")
+  timeLimit   Int           @default(30) @map("time_limit")
   questions   Question[]
   attempts    QuizAttempt[]
-  createdAt   DateTime   @default(now()) @map("created_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
 
   @@map("cyber_quizzes")
 }
 
 model Question {
-  id            String   @id @default(uuid()) @db.Uuid
-  quizId        String   @map("quiz_id") @db.Uuid
-  prompt        String   @db.Text
-  options       Json     @db.JsonB
-  correctOption Int      @map("correct_option")
-  explanation   String   @db.Text
+  id            String @id @default(uuid()) @db.Uuid
+  quizId        String @map("quiz_id") @db.Uuid
+  prompt        String @db.Text
+  options       Json   @db.JsonB
+  correctOption Int    @map("correct_option")
+  explanation   String @db.Text
   category      String
   difficulty    String
   position      Int
-  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quiz          Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
 
   @@unique([quizId, position])
   @@index([quizId])
@@ -76,18 +79,18 @@ model Question {
 }
 
 model QuizAttempt {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  quizId       String   @map("quiz_id") @db.Uuid
-  score        Int
-  maxScore     Int      @map("max_score")
-  timeSpent    Int      @default(0) @map("time_spent")
-  answersJson  Json     @map("answers_json") @db.JsonB
-  xpAwarded    Int      @default(0) @map("xp_awarded")
-  attemptKey   String   @unique @map("attempt_key") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at")
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  quizId      String   @map("quiz_id") @db.Uuid
+  score       Int
+  maxScore    Int      @map("max_score")
+  timeSpent   Int      @default(0) @map("time_spent")
+  answersJson Json     @map("answers_json") @db.JsonB
+  xpAwarded   Int      @default(0) @map("xp_awarded")
+  attemptKey  String   @unique @map("attempt_key") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([quizId, score])
@@ -118,4 +121,94 @@ model Message {
 
   @@index([roomId, createdAt])
   @@map("cyber_room_messages")
+}
+
+model ProductSku {
+  code          String         @id
+  name          String
+  amount        Int
+  currency      String         @default("INR")
+  monthly       Boolean        @default(false)
+  active        Boolean        @default(false)
+  seatLimit     Int?
+  orders        Order[]
+  subscriptions Subscription[]
+
+  @@map("billing_products")
+}
+
+model Order {
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @db.Uuid
+  user            User             @relation(fields: [userId], references: [id])
+  sku             String
+  product         ProductSku       @relation(fields: [sku], references: [code])
+  provider        String           @default("razorpay")
+  providerOrderId String?          @unique
+  paymentId       String?          @unique
+  subscriptionId  String?          @db.Uuid
+  subscription    Subscription?    @relation(fields: [subscriptionId], references: [id])
+  amount          Int
+  currency        String
+  status          String           @default("created")
+  scope           String
+  input           Json?
+  createdAt       DateTime         @default(now())
+  paidAt          DateTime?
+  entitlement     UserEntitlement?
+
+  @@index([userId, createdAt])
+  @@map("billing_orders")
+}
+
+model UserEntitlement {
+  id            String             @id @default(uuid()) @db.Uuid
+  orderId       String             @unique @db.Uuid
+  order         Order              @relation(fields: [orderId], references: [id])
+  startsAt      DateTime
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  regenerations Int                @default(0)
+  artifact      GeneratedArtifact?
+
+  @@map("billing_entitlements")
+}
+
+model GeneratedArtifact {
+  id            String          @id @default(uuid()) @db.Uuid
+  entitlementId String          @unique @db.Uuid
+  entitlement   UserEntitlement @relation(fields: [entitlementId], references: [id])
+  payload       Json
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@map("billing_artifacts")
+}
+
+model PaymentEvent {
+  id        String   @id
+  kind      String
+  paymentId String?
+  status    String   @default("processed")
+  createdAt DateTime @default(now())
+
+  @@index([paymentId])
+  @@map("billing_events")
+}
+
+model Subscription {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  user       User       @relation(fields: [userId], references: [id])
+  sku        String
+  product    ProductSku @relation(fields: [sku], references: [code])
+  providerId String     @unique
+  status     String
+  periodEnd  DateTime?
+  syncedAt   DateTime?
+  updatedAt  DateTime   @updatedAt
+  orders     Order[]
+
+  @@index([userId, sku])
+  @@map("billing_subscriptions")
 }
