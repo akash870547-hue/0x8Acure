@@ -15,7 +15,7 @@ import fs from "node:fs";
 import { createFeatureApi } from "./services/feature-api.js";
 import { createAssetMonitorApi } from "./services/asset-monitor/api.js";
 import { startAssetMonitorWorker } from "./services/asset-monitor/worker.js";
-import { handleRazorpayRequest } from "./services/payments/razorpay.js";
+import {billingApi,startBillingSync} from "./services/payments/api.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8080);
@@ -78,10 +78,9 @@ const authLimiter=rateLimit({windowMs:15*60_000,limit:10,standardHeaders:"draft-
 app.use("/api",apiLimiter);
 app.use("/api/auth/login",authLimiter);
 app.use("/api/auth/register",authLimiter);
+app.use("/api",billingApi());
 app.use("/api",createFeatureApi());
 app.use("/api/asset-monitor",createAssetMonitorApi());
-app.all("/api/create-order",handleRazorpayRequest);
-app.all("/api/verify-payment",handleRazorpayRequest);
 const publicFiles = new Map(academyFiles.map(file => ["/"+file, file]));
 publicFiles.set("/", "index.html");
 for (const file of browserFiles(root)) publicFiles.set("/app/"+file, "public/app/"+file);
@@ -324,5 +323,6 @@ if(adminEmail && adminPassword && !db.prepare("SELECT id FROM users WHERE email=
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) app.listen(port,function(){
   console.log("DPDP CTF running on http://localhost:"+port);
+  startBillingSync();
   startAssetMonitorWorker();
 });

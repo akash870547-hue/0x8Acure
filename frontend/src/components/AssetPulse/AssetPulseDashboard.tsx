@@ -158,7 +158,7 @@ export function AssetPulseDashboard() {
       }
       if (!window.Razorpay) throw new Error("Razorpay checkout is unavailable in this browser.");
       const checkout = new window.Razorpay({
-        key: keyId, subscription_id: subscriptionId, name: "AssetPulse", description: "Pro plan · ₹499/month",
+        key: keyId, subscription_id: subscriptionId, name: "AssetPulse", description: "Pro plan · ₹499/month incl. taxes",
         theme: { color: "#58f2bd" },
         modal: { ondismiss: () => setNotice("Checkout closed before payment was completed.") },
         handler: (callback) => {
@@ -221,7 +221,7 @@ export function AssetPulseDashboard() {
         {!dashboard?.domains.length && <tr><td className="ap-empty" colSpan={6}>Add a root domain to start passive asset discovery.</td></tr>}
       </tbody></table></div>
       <div className="ap-plan-row"><span><ShieldCheck size={16}/> Current plan: <strong>{plan?.plan_tier || "free"}</strong> · {domainLimit} domains · {plan?.plan_tier === "pro" || plan?.plan_tier === "agency" ? "2h" : "24h"} scans</span>
-        {plan?.plan_tier !== "pro" && plan?.plan_tier !== "agency" && <button className="ap-link-button" onClick={() => setShowUpgrade(true)}>Upgrade to Pro · ₹499/month</button>}</div>
+        {plan?.plan_tier !== "pro" && plan?.plan_tier !== "agency" && <button className="ap-link-button" onClick={() => setShowUpgrade(true)}>Upgrade to Pro · ₹499/month incl. taxes</button>}</div>
     </section>
     <section className="ap-panel ap-assets-panel">
       <div className="ap-section-heading"><div><span className="ap-kicker">INVENTORY</span><h2>{selected ? `Subdomains · ${selected.root_domain}` : "Subdomain explorer"}</h2></div><div className="ap-export-actions"><button className="ap-button secondary" disabled={!filteredAssets.length} onClick={() => downloadFile("assetpulse-assets.csv", toCsv(filteredAssets), "text/csv;charset=utf-8")}><ArrowDownToLine size={15}/> CSV</button><button className="ap-button secondary" disabled={!filteredAssets.length} onClick={() => downloadFile("assetpulse-assets.json", JSON.stringify(filteredAssets, null, 2), "application/json")}><ArrowDownToLine size={15}/> JSON</button></div></div>
@@ -269,7 +269,7 @@ function TelegramModal({ linked, link, onCreateLink, onTest, onClose, busy }: { 
 
 function UpgradeModal({ busy, onUpgrade, onClose }: { busy: boolean; onUpgrade: () => Promise<void>; onClose: () => void }) {
   return <div className="ap-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="ap-modal ap-upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
-    <button className="ap-modal-close" aria-label="Close Pro plan details" onClick={onClose}><X size={18}/></button><span className="ap-kicker"><ShieldCheck size={14}/> ASSETPULSE PRO</span><h2 id="upgrade-title">More coverage. Faster signals.</h2><div className="ap-price">₹499 <small>/ month</small></div>
+    <button className="ap-modal-close" aria-label="Close Pro plan details" onClick={onClose}><X size={18}/></button><span className="ap-kicker"><ShieldCheck size={14}/> ASSETPULSE PRO</span><h2 id="upgrade-title">More coverage. Faster signals.</h2><div className="ap-price">₹499 <small>/ month incl. taxes</small></div>
     <ul><li><Check size={16}/> Monitor up to 15 domains</li><li><Check size={16}/> 2-hour scan intervals</li><li><Check size={16}/> Telegram alerts as assets are discovered</li></ul>
     <p className="ap-payment-note">Recurring billing is managed securely by Razorpay. Subscription access activates after Razorpay confirms payment.</p>
     <div className="ap-modal-actions"><button className="ap-button primary" onClick={() => void onUpgrade()} disabled={busy}>{busy ? <LoaderCircle size={16} className="ap-spin"/> : null}Continue to Razorpay</button><button className="ap-button secondary" onClick={onClose}>Not now</button></div>

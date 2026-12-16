@@ -1,5 +1,6 @@
+import {ReportCheckout} from "./Billing";
 import { useMemo, useState } from "react";
-import { Activity, ArrowDownToLine, BadgeCheck, Check, Clipboard, LockKeyhole, ShieldAlert, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Activity, ArrowDownToLine, Check, Clipboard, LockKeyhole, ShieldAlert, ShieldCheck } from "lucide-react";
 
 type AuditKey = "camera" | "location" | "contacts" | "admob" | "firebase" | "analytics";
 type AppCategory = "Commerce" | "Finance" | "Health" | "Education" | "Social" | "Productivity" | "Other";
@@ -32,8 +33,6 @@ export function AppComplianceScanner() {
   const [selected, setSelected] = useState<AuditKey[]>([]);
   const [encrypted, setEncrypted] = useState(true);
   const [deletionPath, setDeletionPath] = useState(false);
-  const [unlocked, setUnlocked] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   const riskScore = useMemo(() => {
@@ -82,7 +81,7 @@ export function AppComplianceScanner() {
   return <section className="content-page storeshield-page">
     <div className="page-heading store-heading">
       <div><span className="eyebrow"><ShieldCheck size={14}/> STORESHIELD · PRIVACY RELEASE GATE</span><h1>StoreShield App Auditor</h1><p>Review app permissions and SDK declarations before Play Store or web-app release.</p></div>
-      <span className="store-local-badge"><LockKeyhole size={14}/> CLIENT-SIDE REVIEW</span>
+      <span className="store-local-badge"><LockKeyhole size={14}/> LOCAL PREVIEW</span>
     </div>
 
     <div className="store-disclaimer" role="note"><ShieldAlert size={17}/><span><strong>Developer checklist, not a compliance certification.</strong> Data Safety answers are drafts generated from your selections. Confirm actual collection, sharing, retention, SDK behavior, Play Console policy, and current DPDPA requirements before publication.</span></div>
@@ -128,30 +127,14 @@ export function AppComplianceScanner() {
         </section>
 
         <section className="store-panel store-export-panel">
-          <div className="store-panel-title"><span>06</span><div><h2>Export & extended report</h2><p>Save the questionnaire draft; optional upgrade is simulated.</p></div></div>
+          <div className="store-panel-title"><span>06</span><div><h2>Export & extended report</h2><p>Save a draft or purchase the extended release checklist.</p></div></div>
           <button type="button" className="btn secondary full-width" onClick={exportReport}><ArrowDownToLine size={15}/>Instant Export · JSON Draft</button>
-          {unlocked ? <div className="store-unlocked"><BadgeCheck size={16}/> Full review checklist unlocked for this session.</div> : <button type="button" className="btn primary full-width store-unlock" onClick={() => setCheckoutOpen(true)}><Sparkles size={15}/>Unlock Full Report · ₹299 (demo)</button>}
+          <ReportCheckout sku="storeshield" appName={appName} input={{category,selected,encrypted,deletionPath}}/>
           {notice && <p className="store-feedback" role="status"><Check size={14}/>{notice}</p>}
         </section>
       </aside>
     </div>
 
-    {unlocked && <section className="store-panel store-full-report"><div className="store-panel-title"><span>+</span><div><h2>Extended release checklist</h2><p>Validate each item against production configuration and current platform rules.</p></div></div><ul>
-      <li>Map every permission and SDK field to its collection purpose, recipient, retention period, and deletion behavior.</li>
-      <li>Inspect Android manifest / web tags, runtime network traffic, SDK defaults, and privacy settings in release builds.</li>
-      <li>Reconcile disclosures with Play Console Data Safety answers; document evidence and obtain accountable owner sign-off.</li>
-      <li>Publish a clear privacy notice, grievance contact, data-principal request workflow, and applicable consent controls.</li>
-    </ul></section>}
 
-    {checkoutOpen && <div className="store-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCheckoutOpen(false); }}>
-      <section className="store-modal" role="dialog" aria-modal="true" aria-labelledby="store-modal-title">
-        <button type="button" className="store-modal-close" aria-label="Close checkout dialog" onClick={() => setCheckoutOpen(false)}><X size={17}/></button>
-        <span className="eyebrow">SIMULATED CHECKOUT · NO PAYMENT</span><h2 id="store-modal-title">Unlock the extended audit</h2>
-        <p>This prototype does not initiate UPI or collect payment details. The ₹299 offer is a checkout simulation only.</p>
-        <div className="store-demo-payment"><LockKeyhole size={18}/><span><b>UPI checkout preview</b><small>₹299 · Test flow · No transaction will be created</small></span></div>
-        <button type="button" className="btn primary full-width" onClick={() => { setUnlocked(true); setCheckoutOpen(false); setNotice("Demo unlock complete. No payment was taken."); }}>Simulate instant unlock</button>
-        <button type="button" className="store-cancel" onClick={() => setCheckoutOpen(false)}>Cancel</button>
-      </section>
-    </div>}
   </section>;
 }

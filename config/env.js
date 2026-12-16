@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const schema=z.object({
   NODE_ENV:z.enum(["development","test","production"]).default("development"),
+  ALLOW_DEMO_UNLOCK:z.enum(["true","false"]).default("false"),
   PORT:z.coerce.number().int().min(1).max(65535).default(8080),
   JWT_SECRET:z.string().optional(),
   CORS_ORIGINS:z.string().optional(),
@@ -21,6 +22,7 @@ if(!result.success){
 }
 export const env=result.data;
 if(env.NODE_ENV==="production"){
+  if(env.ALLOW_DEMO_UNLOCK==="true")throw new Error("ALLOW_DEMO_UNLOCK must be disabled in production");
   const missing=[];
   if(!env.JWT_SECRET||env.JWT_SECRET.length<32||/replace|change-this/i.test(env.JWT_SECRET)) missing.push("JWT_SECRET (a unique random secret of 32+ characters)");
   if(!env.DATABASE_URL) missing.push("DATABASE_URL");

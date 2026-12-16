@@ -26,5 +26,6 @@ COPY --from=build /app/services ./services
 COPY --from=build /app/content ./content
 COPY --from=build /app/data/materialsData.js ./data/materialsData.js
 COPY --from=build /app/data/quizData.json ./data/quizData.json
+COPY --from=build /app/scripts/migrate-billing.mjs ./scripts/migrate-billing.mjs
 EXPOSE 8080
 CMD ["sh","-c","npm run db:migrate && npm run db:seed && npm start"]

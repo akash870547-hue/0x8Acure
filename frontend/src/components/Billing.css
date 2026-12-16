@@ -1,0 +1,100 @@
+.billing,
+.bill-checkout {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.billing h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.billing :is(p, small),
+.bill-checkout small {
+  color: #a9b9c8;
+  line-height: 1.65;
+  margin: 0;
+}
+.bill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 16px;
+}
+.bill-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: #0d151e;
+  border: 1px solid #253543;
+  color: #eef6ff;
+  padding: 22px;
+  border-radius: 16px;
+  min-width: 0;
+}
+.bill-card :is(h2, h3) {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.bill-card strong {
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+  color: #58f2bd;
+}
+.bill-card small {
+  font-size: 0.85rem;
+  letter-spacing: 0;
+}
+.bill-grid .btn {
+  margin-top: auto;
+}
+.bill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-flow: row wrap;
+  margin-top: 14px;
+}
+.bill-row > div {
+  flex: 1 1 215px;
+  min-width: 0;
+}
+.bill-checkout {
+  margin-block: 16px;
+  gap: 10px;
+}
+.bill-checkout input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #0d151e;
+  border: 1px solid #34485d;
+  color: white;
+}
+.bill-checkout .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.4;
+}
+.billing a:not(.btn),
+.bill-checkout a {
+  color: #58f2bd;
+}
+@media (max-width: 550px) {
+  .bill-card {
+    padding: 16px;
+  }
+  .bill-row > div {
+    flex-basis: 100%;
+  }
+  .bill-row .btn {
+    padding: 8px;
+  }
+}
+
+.cyber-sidebar .side-item[data-tool="pricing"] {
+  --tool-accent: #58f2bd;
+}

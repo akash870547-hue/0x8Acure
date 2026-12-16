@@ -1,6 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 
-export type ServiceType = "instant_audit_report" | "pro_dpdp_pack";
+export type ServiceType = "instant_audit_report" | "storeshield";
 type OrderResponse = { orderId: string; amount: number; currency: "INR"; name: string; keyId?: string };
 type PaymentResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
@@ -35,13 +35,13 @@ async function post<T>(path: string, token: string, body: unknown): Promise<T> {
 
 export async function startCheckout(
   session: Session,
-  serviceType: ServiceType,
+  purchase: {service_type:ServiceType;scope:string;input:unknown},
   onComplete: (result: { service_type: ServiceType }) => void,
   onDismiss: () => void = () => undefined,
   onError: (message: string) => void = (message) => console.error(message)
 ): Promise<void> {
   if (!session.access_token) throw new Error("Your Supabase session has expired. Sign in again.");
-  const order = await post<OrderResponse>("create-order", session.access_token, { service_type: serviceType });
+  const order = await post<OrderResponse>("create-order", session.access_token, purchase);
   const keyId = order.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
   if (!keyId) throw new Error("Configure the public Razorpay key ID before opening checkout.");
   await loadRazorpay();
