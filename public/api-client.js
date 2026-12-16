@@ -14,7 +14,7 @@
   }
   window.DPDP_API={
     async request(path,options={}){
-      if(path==="/api/legal-rooms")return requestJson(path);
+      if(path==="/api/legal-rooms"||path==="/api/legal-rooms?catalog=academy")return requestJson(path);
       const legalAnswer=path.match(/^\/api\/legal-quizzes\/([^/]+)\/answer$/);
       if(legalAnswer&&options.method==="POST")return requestJson(path,options);
       if(path==="/api/tasks/quiz"){

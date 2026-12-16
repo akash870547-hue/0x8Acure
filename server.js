@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { academyFiles, browserFiles } from "./lib/public-files.js";
 import "./config/env.js";
 import express from "express";
 import cors from "cors";
@@ -17,7 +19,7 @@ import { handleRazorpayRequest } from "./services/payments/razorpay.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8080);
-const secret = process.env.JWT_SECRET || "change-this-secret";
+const secret = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
 const dbPath = process.env.DB_PATH || path.join(root, "data", "dpdp-ctf.db");
 fs.mkdirSync(path.dirname(dbPath), {recursive:true});
 const db = new Database(dbPath);
@@ -57,7 +59,7 @@ db.exec([
   "CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT,actor_user_id INTEGER,action TEXT NOT NULL,target_type TEXT,target_id TEXT,metadata_json TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
 ].join(";"));
 
-const app = express();
+export const app = express();
 app.set("trust proxy",process.env.NODE_ENV==="production"?1:false);
 const corsOrigins=(process.env.CORS_ORIGINS||"http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080").split(",").map(value=>value.trim()).filter(Boolean);
 app.use(helmet({
@@ -80,17 +82,17 @@ app.use("/api",createFeatureApi());
 app.use("/api/asset-monitor",createAssetMonitorApi());
 app.all("/api/create-order",handleRazorpayRequest);
 app.all("/api/verify-payment",handleRazorpayRequest);
-app.use("/app",express.static(path.join(root,"public","app"),{index:false,maxAge:"1y",immutable:true,setHeaders(res,filePath){if(path.basename(filePath)==="index.html")res.setHeader("Cache-Control","no-cache");}}));
-app.get(/^\/app(?:\/.*)?$/, (req,res)=>res.sendFile(path.join(root,"public","app","index.html")));
-const privateAsset=(req,res,next)=>{
-  const pathname=decodeURIComponent(req.path).replace(/\\/g,"/");
-  if(/^\/(?:prisma|supabase|scripts|docs|\.github|\.git|node_modules)(?:\/|$)/i.test(pathname)||
-    /^\/(?:\.env|package(?:-lock)?\.json|server\.js|README\.md|SUPABASE_SETUP\.md|schema\.sql|render\.yaml|coverage-map\.md)$/i.test(pathname)||
-    /^\/content\/(?:legal-room-content|chapter-ii-rooms|tasks)\.json$/i.test(pathname)) return res.sendStatus(404);
-  next();
-};
-app.use(privateAsset);
-app.use(express.static(root,{dotfiles:"deny",etag:true,maxAge:process.env.NODE_ENV==="production"?"1h":0}));
+const publicFiles = new Map(academyFiles.map(file => ["/"+file, file]));
+publicFiles.set("/", "index.html");
+for (const file of browserFiles(root)) publicFiles.set("/app/"+file, "public/app/"+file);
+app.use((req,res,next)=>{
+  if(req.method!=="GET" && req.method!=="HEAD") return next();
+  const file=publicFiles.get(req.path);
+  if(!file) return next();
+  const hashed=file.startsWith("public/app/assets/");
+  res.sendFile(file,{root,maxAge:hashed?"1y":0,immutable:hashed});
+});
+app.get(/^\/app(?:\/[\w/-]*)?$/, (req,res)=>res.sendFile("public/app/index.html",{root}));
 
 function token(user){ return jwt.sign({sub:user.id,role:user.role,email:user.email},secret,{expiresIn:"7d"}); }
 function auth(req,res,next){
@@ -141,36 +143,52 @@ app.get("/api/rooms",(req,res)=>{
 
 app.get("/api/curriculum",(req,res)=>res.json(curriculumRegistry));
 
+function publicQuestion({id,type,prompt,options,pairs,citation,section_reference,hints,points,difficulty,room_context,evidence_required}){
+  return {id,type,prompt,options,pairs,citation,section_reference,hints,points,difficulty,room_context,evidence_required};
+}
+function publicRoom(room){
+  return {...room,final_challenge:{scenario:room.final_challenge?.scenario},
+    tasks:room.tasks.map(task=>({...task,questions:task.questions.map(publicQuestion)}))};
+}
+// The Academy and the chapter-specific API use different question sequences.
+const catalogRooms = catalog => catalog==="academy" ? legalRoomRegistry.rooms : secureLegalRooms;
+const option = z.number().int().nonnegative();
+const submission = z.object({
+  catalog:z.literal("academy").optional(), index:option,
+  answer:z.union([option,z.array(option).min(1).max(100)])
+});
+
 app.get("/api/tasks/room/:roomId",(req,res)=>{
   const roomId=String(req.params.roomId||"");
   const room=curriculumRegistry.paths.flatMap(p=>p.modules||[]).flatMap(m=>m.rooms||[]).find(r=>r.id===roomId);
   if(!room) return res.status(404).json({error:"Room not found"});
-  const tasks=(taskRegistry.tasks||[]).filter(t=>t.id.startsWith(roomId+"-")).map(({correct_answer,...publicTask})=>publicTask);
+  const tasks=(taskRegistry.tasks||[]).filter(t=>t.id.startsWith(roomId+"-")).map(publicQuestion);
   res.json({room,tasks});
 });
 
 app.get("/api/legal-rooms",(req,res)=>{
-  const rooms=JSON.parse(JSON.stringify(secureLegalRooms));
-  for(const room of rooms) for(const task of room.tasks||[]) for(const question of task.questions||[]) {delete question.answer;delete question.correct_answer;}
+  const rooms=catalogRooms(req.query.catalog).map(publicRoom);
   res.set("Cache-Control","public, max-age=60").json({rooms,last_verified:legalRoomRegistry.last_verified});
 });
 
 app.get("/api/legal-rooms/:roomId",(req,res)=>{
   const room=secureLegalRooms.find(r=>r.id===String(req.params.roomId||""));
   if(!room) return res.status(404).json({error:"Legal room not found"});
-  const safe=JSON.parse(JSON.stringify(room));
-  for(const task of safe.tasks||[]) for(const q of task.questions||[]) {delete q.answer;delete q.correct_answer;}
+  const safe=publicRoom(room);
   res.json({room:safe,last_verified:legalRoomRegistry.last_verified});
 });
 
-app.post("/api/legal-quizzes/:roomId/answer",authLimiter,(req,res)=>{
-  const room=secureLegalRooms.find(item=>item.id===String(req.params.roomId||""));
-  const index=Number(req.body?.index),answer=req.body?.answer;
-  if(!room||!Number.isInteger(index)||index<0||!Array.isArray(room.tasks)) return res.status(400).json({error:"Invalid quiz submission."});
+app.post("/api/legal-quizzes/:roomId/answer",(req,res)=>{
+  const parsed=submission.safeParse(req.body);
+  if(!parsed.success) return res.status(400).json({error:"Invalid quiz submission."});
+  const {index,answer,catalog}=parsed.data;
+  const room=catalogRooms(catalog).find(item=>item.id===req.params.roomId);
+  if(!room) return res.status(404).json({error:"Room not found."});
   const question=room.tasks.flatMap(task=>task.questions||[])[index];
   if(!question)return res.status(404).json({error:"Question not found."});
-  const correct=JSON.stringify(answer)===JSON.stringify(question.answer??question.correct_answer);
-  const wrongReasons=correct?"":(Array.isArray(question.why_wrong)?question.why_wrong.filter(Boolean).join(" "):"Review the cited provision and exact answer shape.");
+  const normalize=value=>question.type==="multi-select" && Array.isArray(value) ? [...value].sort((a,b)=>a-b) : value;
+  const correct=JSON.stringify(normalize(answer))===JSON.stringify(normalize(question.answer??question.correct_answer));
+  const wrongReasons=correct?"":"Review the cited provision and exact answer shape.";
   res.set("Cache-Control","no-store").json({correct,explanation:question.why||"Review the cited provision.",wrongReasons});
 });
 
@@ -195,7 +213,7 @@ app.post("/api/legal-tasks/:taskId/answer",(req,res)=>{
 });
 
 app.get("/api/tasks/quiz",(req,res)=>{
-  const tasks=(taskRegistry.tasks || []).map(({correct_answer, ...publicTask})=>publicTask);
+  const tasks=(taskRegistry.tasks || []).map(publicQuestion);
   res.json({tasks,last_verified:taskRegistry.last_verified});
 });
 
@@ -304,7 +322,7 @@ if(adminEmail && adminPassword && !db.prepare("SELECT id FROM users WHERE email=
   audit({id:Number(info.lastInsertRowid)},"bootstrap_admin","user",String(info.lastInsertRowid));
 }
 
-app.listen(port,function(){
+if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) app.listen(port,function(){
   console.log("DPDP CTF running on http://localhost:"+port);
   startAssetMonitorWorker();
 });

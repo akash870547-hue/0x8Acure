@@ -8,6 +8,17 @@
 - Docker Desktop / Docker Engine for local PostgreSQL, or a PostgreSQL 15+ database
 - A Supabase project for learner auth, OAuth providers, and room chat
 
+## Clean checkout verification
+
+With Node 22, run the following from the repository root without a .env file or running database.
+
+    npm ci
+    npm run typecheck
+    npm run build
+    npm test
+
+The build generates Prisma Client and a Vite manifest. Tests use in-memory SQLite and rebuild the generated _site directory. Database migrations and seeding still require DATABASE_URL.
+
 ## Local setup
 
 1. Copy .env.example to .env.
@@ -35,13 +46,21 @@ To use an external PostgreSQL database, set DATABASE_URL in .env and skip the lo
 
 ## Docker
 
-After configuring .env as above:
+For a local smoke test, start Docker Engine in Linux container mode and run this from a clean checkout without a .env file.
 
         docker compose up --build
+
+Compose defaults to development mode, loopback ports and a temporary JWT signing secret. Check http://localhost:8080/api/health after startup. Supply .env values for persistent logins and Supabase features. Set NODE_ENV=production explicitly for a production deployment.
 
 Open http://localhost:8080/ or http://localhost:8080/app/. Compose migrates and seeds the Cyber Lab database on startup and persists PostgreSQL and legacy SQLite data in named volumes. Vite embeds its public Supabase URL and publishable key in the browser bundle at build time.
 
 For production, use a unique long JWT_SECRET, a strong POSTGRES_PASSWORD, HTTPS-only CORS_ORIGINS, and the exact Supabase keys for the deployed project. Never publish the service-role key.
+
+## Public files and grading
+
+Express serves the Academy files listed in lib/public-files.js and Cyber Lab assets named in the build manifest. Both Pages jobs and Vercel copy the same files to _site. Never publish the repository root or public directory. The Academy loads questions from /api/legal-rooms?catalog=academy and requires Express to grade them. Offline grading is disabled.
+
+These controls apply to application downloads. The public GitHub repository and its history still contain source, including quiz banks. Confidential assessments require privately stored questions and new keys for any previously published questions.
 
 ## GitHub Pages frontend
 
@@ -99,6 +118,8 @@ The original DPDP API and its SQLite database remain independent of the Cyber La
 The Study Materials view is available in the Cyber Lab. It reads data/materialsData.js, starts with 16 CHFI v10/v11 and DFIR modules, and uses the supplied [master Drive vault](https://drive.google.com/drive/folders/1SKr0zxT9TPPx8vGk6RGzCtwGD5xLXMTb?usp=drive_link). Replace sample driveUrl values with individual Drive file links as they become available.
 
 ## Render deployment
+
+The confirmed target is the Render web service [0x8acure-dpdp-ctf](https://zerox8acure-dpdp-ctf.onrender.com) in My Workspace. It runs npm start from main. Keep VITE_API_BASE_URL empty there to use same-origin Express. GitHub Pages only hosts static files. The current Vercel configuration exposes the Razorpay function and static frontend. Both static hosts require a separate Express origin for the rest of the API.
 
 render.yaml defines the Express web service and PostgreSQL database. Set Supabase server and Vite public variables in the Render dashboard, set the deployed HTTPS origin in CORS_ORIGINS, and use the generated Render database URL. The build generates Prisma Client; the pre-deploy command migrates and seeds PostgreSQL.
 

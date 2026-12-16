@@ -9,8 +9,6 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/0x8acure
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,5 +27,20 @@ jobs:
       - run: node --check supabase-config.js
       - run: node --check admin-ui.js
       - run: node --check certificate-ui.js
-      - run: node scripts/validate-room-content.js
-      - run: node tests/quiz-types.test.js
+      - run: npm test
+      - run: docker compose config --quiet
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait --wait-timeout 150
+      - run: |
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS http://localhost:8080/app/ > /dev/null
+          curl -fsS http://localhost:8080/api/quizzes | node -e 'const data=JSON.parse(require("fs").readFileSync(0)); if(data.quizzes.flatMap(q=>q.questions).length<100) process.exit(1)'
+      - if: failure()
+        run: docker compose logs --tail=80
+      - if: always()
+        run: docker compose down
