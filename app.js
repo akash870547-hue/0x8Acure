@@ -20,7 +20,7 @@
   let pathId = null;
   let moduleId = null;
   let roomId = null;
-  let roomTab = "overview";
+  let roomOpenSections = new Set(["overview"]);
   let quizIndex = 0;
   let quizSelected = null;
   let quizFeedback = null;
@@ -89,7 +89,7 @@
     pathId = null;
     moduleId = null;
     roomId = null;
-    roomTab = "overview";
+    roomOpenSections = new Set(["overview"]);
     if (urlRoom) {
       for (const p of DPDP_CURRICULUM) {
         const m = (p.modules || []).find(x => (x.rooms || []).some(r => r.id === urlRoom));
@@ -111,7 +111,7 @@
   }
 
   function navigate(nextView, ids = {}, replace = false) {
-    if ("roomId" in ids && ids.roomId !== roomId) roomTab = "overview";
+    if ("roomId" in ids && ids.roomId !== roomId) roomOpenSections = new Set(["overview"]);
     view = nextView;
     if ("pathId" in ids) pathId = ids.pathId;
     if ("moduleId" in ids) moduleId = ids.moduleId;
@@ -494,18 +494,33 @@
     const progress=Object.values(rs.results||{});
     const completed=progress.length;
     const correct=progress.filter(Boolean).length;
-    const activeTab=["overview","safeguards","tasks"].includes(roomTab)?roomTab:"overview";
-    const overview='<section class="panel theory-panel"><div class="section-head"><div><span class="badge cyan">LEGAL BASIS</span><h2>Statutory provisions and room context</h2></div></div><div class="rich-content">'+theory+'</div><p><b>Exact room anchors:</b> '+esc((legal.sections_covered||[]).join(", "))+'</p><p>'+esc(legal.statutory_reference_note||"Consult the complete notified text and commencement status.")+'</p>'+provisionRows+ruleRows+'</section>'+
-      '<section class="panel theory-panel"><h2>Applied scenario</h2><h3>'+esc(caseStudy.title||"Room scenario")+'</h3><p>'+esc(caseStudy.scenario||"")+'</p><h3>Facts</h3><ul>'+facts+'</ul><h3>Investigation</h3><ol>'+steps+'</ol><p><b>Expected outcome:</b> '+esc(caseStudy.expected_outcome||"")+'</p><h3>Walkthrough</h3><div class="grid">'+walkthrough+'</div><p><b>Summary:</b> '+esc(legal.summary||"")+'</p><ul>'+cheat+'</ul><details class="task-details"><summary>Penalty and enforcement matrix</summary><div class="table-wrap"><table class="score-table"><thead><tr><th>Provision</th><th>Contravention</th><th>Maximum</th></tr></thead><tbody>'+penalties+'</tbody></table></div><p>'+esc(legal.penalty_accuracy_note||catalog.enforcement_note||penalty.guidance||"Statutory maxima are not automatic penalties.")+'</p></details></section>'+
-      '<section class="panel theory-panel"><h2>Data Principal rights and escalation</h2><p>Use the applicable right and grievance workflow; check commencement and any lawful retention duties.</p>'+rights+'</section>';
+    const overview='<section class="panel theory-panel"><div class="section-head"><div><span class="badge cyan">LEGAL BASIS</span><h2>Statutory provisions and room context</h2></div></div><div class="rich-content">'+theory+'</div><p><b>Exact room anchors:</b> '+esc((legal.sections_covered||[]).join(", "))+'</p><p>'+esc(legal.statutory_reference_note||"Consult the complete notified text and commencement status.")+'</p>'+provisionRows+ruleRows+'</section>';
+    const scenarioPanel='<section class="panel theory-panel"><h2>Applied scenario</h2><h3>'+esc(caseStudy.title||"Room scenario")+'</h3><p>'+esc(caseStudy.scenario||"")+'</p><h3>Facts</h3><ul>'+facts+'</ul><h3>Investigation</h3><ol>'+steps+'</ol><p><b>Expected outcome:</b> '+esc(caseStudy.expected_outcome||"")+'</p><h3>Walkthrough</h3><div class="grid">'+walkthrough+'</div><p><b>Summary:</b> '+esc(legal.summary||"")+'</p><ul>'+cheat+'</ul><details class="task-details"><summary>Penalty and enforcement matrix</summary><div class="table-wrap"><table class="score-table"><thead><tr><th>Provision</th><th>Contravention</th><th>Maximum</th></tr></thead><tbody>'+penalties+'</tbody></table></div><p>'+esc(legal.penalty_accuracy_note||catalog.enforcement_note||penalty.guidance||"Statutory maxima are not automatic penalties.")+'</p></details></section>';
+    const rightsPanel='<section class="panel theory-panel"><h2>Data Principal rights and escalation</h2><p>Use the applicable right and grievance workflow; check commencement and any lawful retention duties.</p>'+rights+'</section>';
     const safeguardsPanel='<section class="panel theory-panel"><div class="section-head"><div><span class="badge violet">RULE 6 · SECURITY</span><h2>Technical and organisational safeguards</h2><p>'+esc(legal.operational_safeguards?.status||catalog.commencement?.rules_effective_after_eighteen_months||"Check Rule 1 commencement.")+'</p></div></div><p>'+esc(legal.operational_safeguards?.legal_anchor||"Rule 6, DPDP Rules, 2025")+'</p>'+safeguards+'<h3>Implementation guidance (not verbatim statutory text)</h3><ul class="implementation-list">'+guidance+'</ul><div class="rich-content">'+context+'</div><ul>'+architecture+checklist+'</ul></section>';
     const tasksPanel='<section class="panel theory-panel"><div class="section-head"><div><span class="badge amber">ASSESSMENT</span><h2>Interactive tasks and assessment</h2><p>'+questions.length+' room-specific questions · '+completed+' attempted · '+correct+' correct</p></div></div><div class="score-card"><b>Room score: '+(completed?Math.round(correct/completed*100):0)+'%</b><span>Best score: '+Number(rs.bestScore||0)+'%</span></div>'+exercises+'<div class="grid room-task-grid">'+questions.map((q,i)=>roomInlineTaskHtml(q,i,rs)).join("")+'</div><details class="task-details"><summary>Final challenge</summary><div class="task-copy"><p>'+esc(legal.final_challenge?.scenario||"")+'</p><code>'+esc(legal.final_challenge?.flag||"")+'</code></div></details></section>';
-    const tabs=[["overview","Overview & Legal Basis"],["safeguards","Technical & Organizational Safeguards"],["tasks","Interactive Tasks & Assessment"]];
-    const panel=activeTab==="safeguards"?safeguardsPanel:activeTab==="tasks"?tasksPanel:overview;
+    const assessmentComplete=questions.length>0&&correct===questions.length;
+    const sections=[
+      ["overview","Overview & Legal Basis",overview,"Study",false],
+      ["scenario","Applied Scenario & Walkthrough",scenarioPanel,"Study",false],
+      ["rights","Data Principal Rights & Escalation",rightsPanel,"Study",false],
+      ["safeguards","Technical & Organizational Safeguards",safeguardsPanel,"Study",false],
+      ["tasks","Interactive Tasks & Assessment",tasksPanel,correct+" / "+questions.length+" correct",assessmentComplete]
+    ];
+    const accordion=sections.map(([id,label,body,status,done],index)=>{
+      const open=roomOpenSections.has(id);
+      return '<section class="room-accordion-item'+(open?' is-open':'')+(done?' is-complete':'')+'">'+
+        '<h2 class="room-accordion-heading"><button type="button" class="room-accordion-trigger" id="room-task-trigger-'+id+'" data-room-section="'+id+'" aria-controls="room-task-body-'+id+'" aria-expanded="'+open+'">'+
+        '<span class="room-accordion-number">Task '+(index+1)+'</span>'+
+        '<span class="room-accordion-indicator" aria-hidden="true">'+(done?'&#10003;':'')+'</span>'+
+        '<span class="room-accordion-title">'+esc(label)+'</span>'+
+        '<span class="room-accordion-status">'+esc(status)+'</span>'+
+        '<svg class="room-accordion-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 7.5 5 5 5-5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>'+
+        '<div class="room-accordion-body" id="room-task-body-'+id+'" role="region" aria-labelledby="room-task-trigger-'+id+'"'+(open?'':' hidden')+'>'+body+'</div></section>';
+    }).join("");
     return '<div class="room-heading"><div><div class="kicker">ROOM</div><h1>'+esc(legal.title)+'</h1><div class="room-stats"><span>'+esc(legal.difficulty)+'</span><span>'+esc(legal.estimated_minutes)+' min</span><span>'+status+'</span></div></div><div class="hero-actions"><button class="btn ghost" data-action="module">Back</button><button class="btn primary" data-action="room-quiz">Take Full Quiz</button></div></div>'+
       '<div class="panel room-objectives"><div class="kicker">LEARNING OBJECTIVES</div><ul>'+((legal.learning_objectives||[]).map(x=>'<li>'+esc(x)+'</li>').join(""))+'</ul><p><b>Sources:</b> '+esc((legal.source_ids||[]).join(", "))+'</p></div>'+
-      '<nav class="room-tabs" aria-label="Room sections">'+tabs.map(([id,label])=>'<button type="button" class="room-tab '+(activeTab===id?"active":"")+'" data-room-tab="'+id+'" aria-controls="room-panel" aria-pressed="'+(activeTab===id)+'">'+label+'</button>').join("")+'</nav>'+
-      '<div class="room-layout"><main id="room-panel" class="room-tab-panel" tabindex="-1">'+panel+'</main><aside class="challenge-panel"><div class="score-card"><b>Room progress</b><span>'+completed+' / '+questions.length+' attempted · '+correct+' correct</span></div><button class="btn primary" data-action="room-quiz">Start full room quiz</button><button class="btn ghost" data-action="module">Back to module</button></aside></div>';
+      '<div class="room-layout"><div id="room-panel" class="room-tab-panel room-accordion" tabindex="-1">'+accordion+'</div><aside class="challenge-panel"><div class="score-card"><b>Room progress</b><span>'+completed+' / '+questions.length+' attempted · '+correct+' correct</span></div><button class="btn primary" data-action="room-quiz">Start full room quiz</button><button class="btn ghost" data-action="module">Back to module</button></aside></div>';
   }
 
   async function roomView(){
@@ -833,12 +848,17 @@
     const qr=e.target.closest("[data-quiz-room]");
     if(qr){ startRoomQuiz(qr.dataset.quizRoom); return; }
 
-    const roomTabButton=e.target.closest("[data-room-tab]");
-    if(roomTabButton&&view==="room"){
-      const nextTab=roomTabButton.dataset.roomTab;
-      if(["overview","safeguards","tasks"].includes(nextTab)){
-        roomTab=nextTab;
-        render();
+    const roomSectionButton=e.target.closest("[data-room-section]");
+    if(roomSectionButton&&view==="room"){
+      const sectionId=roomSectionButton.dataset.roomSection;
+      const item=roomSectionButton.closest(".room-accordion-item");
+      const body=item?.querySelector(".room-accordion-body");
+      if(body&&["overview","scenario","rights","safeguards","tasks"].includes(sectionId)){
+        const open=!roomOpenSections.has(sectionId);
+        if(open) roomOpenSections.add(sectionId); else roomOpenSections.delete(sectionId);
+        roomSectionButton.setAttribute("aria-expanded",String(open));
+        item.classList.toggle("is-open",open);
+        body.hidden=!open;
       }
       return;
     }

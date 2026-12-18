@@ -1049,3 +1049,25 @@ html body {background:var(--bg);color:var(--text);font-family:Inter,system-ui,sa
 .badge.amber{color:var(--orange)}
 .option.selected,.room-tab.active{border-color:var(--orange);background:color-mix(in srgb,var(--orange) 8%,var(--panel));color:var(--text)}
 .room-card.complete{border-color:var(--green);box-shadow:none}
+
+/* Academy room accordion: independent, accessible task rows. */
+.room-accordion{display:flex;flex-direction:column;gap:12px;min-width:0;margin:0}
+.room-accordion-item{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
+.room-accordion-heading{margin:0!important;padding:0!important;line-height:1.4;font-size:inherit}
+.room-accordion-trigger{display:grid;grid-template-columns:auto 18px minmax(0,1fr) auto 18px;align-items:center;gap:12px;width:100%;min-height:54px;padding:13px 16px;text-align:left;background:var(--panel);border:0;border-radius:0;color:var(--text);font:inherit;cursor:pointer;box-shadow:none}
+.room-accordion-trigger:hover{background:color-mix(in srgb,var(--text) 5%,var(--panel))}
+.room-accordion-trigger:focus-visible{outline:2px solid var(--orange);outline-offset:-3px}
+.room-accordion-item.is-open>.room-accordion-heading>.room-accordion-trigger{background:color-mix(in srgb,var(--orange) 8%,var(--panel));border-bottom:1px solid var(--line)}
+.room-accordion-number{color:var(--orange);font-size:13px;font-weight:650;white-space:nowrap}
+.room-accordion-indicator{display:grid;place-items:center;width:16px;height:16px;border:1px solid var(--muted);border-radius:50%;color:var(--panel);font-size:12px;font-weight:800}
+.room-accordion-item.is-complete .room-accordion-number,.room-accordion-item.is-complete .room-accordion-status{color:var(--green)}
+.room-accordion-item.is-complete .room-accordion-indicator{background:var(--green);border-color:var(--green)}
+.room-accordion-title{min-width:0;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.room-accordion-status{color:var(--muted);font-size:12px;white-space:nowrap}
+.room-accordion-chevron{width:18px;height:18px;color:var(--muted);transition:transform .15s ease}
+.room-accordion-item.is-open .room-accordion-chevron{transform:rotate(180deg)}
+.room-accordion-body{min-width:0;padding:14px}
+.room-accordion-body[hidden]{display:none!important}
+.room-accordion-body>.theory-panel{margin:0;min-width:0}
+@media(max-width:640px){.room-accordion-trigger{grid-template-columns:auto 16px minmax(0,1fr) 16px;gap:8px;padding:12px 10px}.room-accordion-title{font-size:13px}.room-accordion-status{grid-column:3;grid-row:2;white-space:normal}.room-accordion-chevron{grid-column:4;grid-row:1}.room-accordion-body{padding:8px}}
+@media(prefers-reduced-motion:reduce){.room-accordion-chevron{transition:none}}
