@@ -1,8 +1,10 @@
+import {ReportCheckout} from "../Billing";
+import "../DPDPForge.css";
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, Clipboard, Code2,
+  ArrowLeft, ArrowRight, BadgeCheck, Check, Clipboard, Code2,
   Copy, Download, FileText, Globe2, LockKeyhole, ShieldCheck, Sparkles,
-  X,
+
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
@@ -324,12 +326,48 @@ function markdownToHtml(markdown: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy Policy</title><style>body{font:16px/1.65 system-ui,sans-serif;max-width:820px;margin:48px auto;padding:0 24px;color:#1e293b}h1,h2,h3{line-height:1.25;color:#0f172a}h1{border-bottom:1px solid #cbd5e1;padding-bottom:12px}li{margin:.35em 0}hr{border:0;border-top:1px solid #cbd5e1;margin:30px 0}@media print{body{margin:0 auto}}</style></head><body>${paragraphs}</body></html>`;
 }
 
-export function PrivacyPolicyGenerator() {
+const packFields = {
+ service:"Service or feature the processing enables",
+ purpose:"Specific purpose for using the selected data",
+ consent:"Your proposed affirmative consent wording for this purpose",
+ withdrawal:"Where and how people can withdraw consent, including the link",
+ rights:"How to submit a rights request, including the link",
+ identifier:"Details needed to identify the requester",
+ escalation:"How to complain to the Data Protection Board after internal review"
+};
+const emptyAnswers={service:"",purpose:"",consent:"",withdrawal:"",rights:"",identifier:"",escalation:""};
+function PackForm({form,ready}:{form:FormData;ready:boolean}){
+ const [answers,setAnswers]=useState(emptyAnswers);
+ const [reviewed, setReviewed]=useState<FormData|null>(null);
+ const confirmed=reviewed===form;
+ const domainValid=/^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z0-9-]+\/?$/i.test(form.domain.trim());
+ const complete=ready&&form.purposes.includes('consent')&&domainValid&&form.organization.trim().length<=120&&form.deletionWorkflow.trim()&&Number.isInteger(Number(form.retentionMonths))&&Number(form.retentionMonths)>=1&&Number(form.retentionMonths)<=600&&Object.values(answers).every(v=>v.trim());
+ const input={
+ version:1,...answers,confirmed,organization:form.organization,domain:form.domain,contactEmail:form.contactEmail,grievanceName:form.grievanceName,grievanceEmail:form.grievanceEmail,grievanceAddress:form.grievanceAddress,
+ data:dataOptions.filter(i=>form.data.includes(i.key)).map(i=>i.label),
+ grounds:purposeOptions.filter(i=>form.purposes.includes(i.key)).map(i=>i.title),
+ processors:processors.filter(i=>form.processors.includes(i.key)).map(i=>i.label),
+ storage:form.storage,retentionMonths:Number(form.retentionMonths),deletionWorkflow:form.deletionWorkflow,grievanceSla:form.grievanceSla
+ };
+ return <div className="lc-deliverable-panel forge-pack-fields" role="tabpanel">
+ <span className="lc-kicker">DPDPFORGE · DRAFT, NEEDS LEGAL REVIEW</span>
+ <h2>Four documents for one organisation</h2>
+ <p>Complete all four LexConsent steps and describe one consent-based use below. These answers become your privacy notice, consent copy, grievance policy and rights-request workflow.</p>
+ {Object.entries(packFields).map(([key,label])=><label className="lc-field" key={key}>{label}
+ <textarea rows={2} maxLength={600} value={answers[key as keyof typeof answers]} onChange={e=>{setReviewed(null);setAnswers({...answers,[key]:e.target.value})}}/></label>)}
+ {!ready?<p>Finish the LexConsent steps above before checkout.</p>:!domainValid?<p>Enter a domain without a path in Business identity.</p>:!form.purposes.includes("consent")?<p>Select the consent ground in Data &amp; purposes only if it applies to this use.</p>:!complete?<p>Complete all fields, including retention and deletion details.</p>:<>
+ <label><input type="checkbox" checked={confirmed} onChange={e=>setReviewed(e.target.checked?form:null)}/>I reviewed the selected data, processing grounds, contacts, retention and response target for {form.organization} ({form.domain}).</label>
+ {confirmed&&<ReportCheckout sku="dpdpforge" appName={form.organization} input={input}/>}
+ </>}
+ </div>
+}
+
+export function PrivacyPolicyGenerator({forge=false}:{forge?:boolean}) {
   const [form, setForm] = useState<FormData>(initialForm);
   const [step, setStep] = useState(0);
-  const [deliverable, setDeliverable] = useState<Deliverable>("policy");
+  const [deliverable, setDeliverable] = useState<Deliverable>(forge?"pro":"policy");
   const [format, setFormat] = useState<PolicyFormat>("markdown");
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
+
   const [feedback, setFeedback] = useState("");
   const policy = useMemo(() => makePolicy(form), [form]);
   const bannerCode = useMemo(() => makeBannerSnippet(form), [form]);
@@ -397,7 +435,7 @@ export function PrivacyPolicyGenerator() {
           <h1>LexConsent <em>AI</em></h1>
           <p>Draft a clear privacy notice and generate a consent banner, tailored to your processing setup.</p>
         </div>
-        <span className="lc-local-badge"><ShieldCheck size={15} /> Drafts generated in your browser</span>
+        <span className="lc-local-badge"><ShieldCheck size={15} /> Free preview in your browser</span>
       </header>
 
       <nav className="lc-steps" aria-label="Policy configuration steps">
@@ -452,7 +490,7 @@ export function PrivacyPolicyGenerator() {
           {feedback && <p className={feedback.includes("failed") ? "lc-feedback is-error" : "lc-feedback"} role="status">{feedback}</p>}
           <div className="lc-step-actions">
             {step > 0 && <button type="button" className="btn ghost" onClick={() => { setStep((current) => current - 1); setFeedback(""); }}><ArrowLeft size={15} /> Back</button>}
-            {step < 3 ? <button type="button" className="btn primary" onClick={nextStep}>Continue <ArrowRight size={15} /></button> : <button type="button" className="btn primary" onClick={() => { setDeliverable("policy"); setFeedback("Your draft is ready. Review every statement before publishing."); }}>Review deliverables <ArrowRight size={15} /></button>}
+            {step < 3 ? <button type="button" className="btn primary" onClick={nextStep}>Continue <ArrowRight size={15} /></button> : <button type="button" className="btn primary" onClick={() => { setDeliverable(forge?"pro":"policy"); setFeedback("Your draft is ready. Review every statement before publishing."); }}>Review deliverables <ArrowRight size={15} /></button>}
           </div>
         </section>
 
@@ -460,7 +498,7 @@ export function PrivacyPolicyGenerator() {
           <div className="lc-deliverable-tabs" role="tablist" aria-label="Generated deliverables">
             <button type="button" role="tab" aria-selected={deliverable === "policy"} className={deliverable === "policy" ? "active" : ""} onClick={() => setDeliverable("policy")}><FileText size={15} /> Policy</button>
             <button type="button" role="tab" aria-selected={deliverable === "banner"} className={deliverable === "banner" ? "active" : ""} onClick={() => setDeliverable("banner")}><Code2 size={15} /> Banner</button>
-            <button type="button" role="tab" aria-selected={deliverable === "pro"} className={deliverable === "pro" ? "active" : ""} onClick={() => setDeliverable("pro")}><Sparkles size={15} /> Pro</button>
+            <button type="button" role="tab" aria-selected={deliverable === "pro"} className={deliverable === "pro" ? "active" : ""} onClick={() => setDeliverable("pro")}><Sparkles size={15} /> Pack</button>
           </div>
 
           {deliverable === "policy" && <div className="lc-deliverable-panel" role="tabpanel">
@@ -484,26 +522,13 @@ export function PrivacyPolicyGenerator() {
             <p className="lc-legal-note"><LockKeyhole size={14} /> Preferences emit a lexconsent:change event and are queryable via window.lexConsent. Connect choices to your actual tags before deployment.</p>
           </div>}
 
-          {deliverable === "pro" && <div className="lc-deliverable-panel lc-pro-panel" role="tabpanel">
-            <div className="lc-pro-art"><div className="lc-pro-mark"><Sparkles size={28} /></div><span className="lc-kicker">LEXCONSENT PRO</span><h2>Privacy ops, on autopilot.</h2><p>Stay ahead of change with a managed policy workspace.</p></div>
-            <div className="lc-pro-features"><div><CheckCircle2 size={18} /><span><b>Hosted policy pages</b><small>Publish a versioned policy page with a shareable URL.</small></span></div><div><CheckCircle2 size={18} /><span><b>Rule update alerts</b><small>Track rule changes and review notices when requirements change.</small></span></div><div><CheckCircle2 size={18} /><span><b>Cookie audit integration</b><small>Inventory site cookies and align controls with your banner.</small></span></div></div>
-            <button type="button" className="btn primary lc-upgrade-button" onClick={() => setUpgradeOpen(true)}><Sparkles size={16} /> Explore Pro · ₹999 / year</button>
-            <small className="lc-simulation-note">Illustrative upgrade only — no payment is collected and no service is provisioned.</small>
-          </div>}
+          <div hidden={deliverable!=="pro"}><PackForm form={form} ready={step===3}/></div>
         </section>
       </div>
 
       <footer className="lc-footer-note"><span><ShieldCheck size={16} /> Privacy-first drafting</span><span>DPDP Act, 2023 · Rules, 2025 · Tailor before use</span></footer>
 
-      {upgradeOpen && <div className="lc-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setUpgradeOpen(false); }}>
-        <section className="lc-modal" role="dialog" aria-modal="true" aria-labelledby="lc-modal-title">
-          <button type="button" className="lc-modal-close" aria-label="Close upgrade dialog" onClick={() => setUpgradeOpen(false)}><X size={18} /></button>
-          <span className="lc-pro-mark"><Sparkles size={24} /></span><span className="lc-kicker">PRO · ₹999 / YEAR</span><h2 id="lc-modal-title">Your privacy operations, together.</h2>
-          <p>This preview simulates the upgrade flow. Production hosting, regulatory alerts, cookie audits, and payment processing are not connected yet.</p>
-          <ul><li>Hosted and versioned policy pages</li><li>Change alerts for your team to review</li><li>Cookie inventory and consent audit integrations</li></ul>
-          <button type="button" className="btn primary full-width" onClick={() => { setUpgradeOpen(false); setFeedback("Pro is a simulated offer. No payment was taken or service activated."); }}>Got it · continue with free</button>
-        </section>
-      </div>}
+
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { forgeInput, packSections, documents } from "../dpdpforge/pack.js";
 import { z } from "zod";
 import PDFDocument from "pdfkit";
 import { Document, Paragraph, HeadingLevel, Packer } from "docx";
@@ -32,10 +33,16 @@ const incident = z
     contained: z.boolean(),
   })
   .strict();
-export const purchase = z.discriminatedUnion("service_type", [
-  z.object({ service_type: z.literal("storeshield"), scope, input: store }).strict(),
-  z.object({ service_type: z.literal("instant_audit_report"), scope, input: incident }).strict(),
-]);
+export const purchase = z
+  .discriminatedUnion("service_type", [
+    z.object({ service_type: z.literal("dpdpforge"), scope, input: forgeInput }).strict(),
+    z.object({ service_type: z.literal("storeshield"), scope, input: store }).strict(),
+    z.object({ service_type: z.literal("instant_audit_report"), scope, input: incident }).strict(),
+  ])
+  .refine(
+    (data) => data.service_type !== "dpdpforge" || scope.parse(data.input.organization) === data.scope,
+    "Organisation must match the purchase.",
+  );
 const checklist = [
   "Map every permission and SDK field to its collection purpose, recipient, retention period, and deletion behavior.",
   "Inspect Android manifest / web tags, runtime network traffic, SDK defaults, and privacy settings in release builds.",
@@ -43,6 +50,7 @@ const checklist = [
   "Publish a clear privacy notice, grievance contact, data-principal request workflow, and applicable consent controls.",
 ];
 const formats = {
+  md: "text/markdown; charset=utf-8",
   pdf: "application/pdf",
   html: "text/html",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -83,16 +91,19 @@ function sections(order, input) {
     ],
   };
 }
-export async function render(order, artifact, format) {
+export async function render(order, artifact, format, part) {
   const title = order.product.name;
   const groups = {
     "Report details": [
-      "Organisation or application: " + order.scope,
+      "Organisation or application: " +
+        (order.sku === "dpdpforge" ? artifact.payload.organization : order.scope),
       "Purchased " + order.paidAt.toISOString().slice(0, 10),
       "Revision " + (order.entitlement.regenerations + 1),
       "Based on user-provided inputs. Draft for review.",
     ],
-    ...sections(order, artifact.payload),
+    ...(order.sku === "dpdpforge"
+      ? packSections(order, artifact.payload, part)
+      : sections(order, artifact.payload)),
   };
   const lines = [
     { heading: true, text: title },
@@ -101,6 +112,12 @@ export async function render(order, artifact, format) {
       ...rows.map((text) => ({ text })),
     ]),
   ];
+  if (format === "md") {
+    const escape = (text) => text.replace(/([\\`*_{}[\]()#+.!<>|~-])/g, "\\$1").replaceAll("&", "&amp;");
+    return Buffer.from(
+      lines.map(({ heading, text }) => (heading ? "## " : "") + escape(text)).join("\n\n") + "\n",
+    );
+  }
   if (format === "html") {
     const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     return Buffer.from(
@@ -150,7 +167,7 @@ const delivery = () => (process.env.NODE_ENV === "production" ? { provider: "raz
 const tokenKey = createHmac("sha256", process.env.JWT_SECRET || randomBytes(32))
   .update("artifact-download")
   .digest();
-const formatsSchema = z.enum(["pdf", "html", "docx"]);
+const formatsSchema = z.enum(["pdf", "html", "docx", "md"]);
 export function reportRoutes(router, db, handler) {
   router.get(
     "/billing/library",
@@ -190,7 +207,9 @@ export function reportRoutes(router, db, handler) {
         const artifact = await owned(tx, user, req.params.id);
         const { order } = artifact.entitlement;
         requireState(
-          order.scope === data.scope && order.sku === data.service_type,
+          order.scope === data.scope &&
+            order.sku === data.service_type &&
+            (order.sku !== "dpdpforge" || data.input.domain === artifact.payload.domain),
           403,
           "Use the original organisation and report type.",
         );
@@ -217,10 +236,15 @@ export function reportRoutes(router, db, handler) {
   router.post(
     "/billing/artifacts/:id/token",
     handler(async (req, res, user) => {
-      const { format } = z.object({ format: formatsSchema }).strict().parse(req.body);
+      const { format, part } = z
+        .object({ format: formatsSchema, part: z.enum(documents).optional() })
+        .strict()
+        .parse(req.body);
       const artifact = await owned(db(), user, req.params.id);
+      const pack = artifact.entitlement.order.sku === "dpdpforge";
+      requireState(pack ? format !== "docx" : !part && format !== "md", 400, "Choose an available format.");
       res.json({
-        token: jwt.sign({ format, artifact: artifact.id }, tokenKey, {
+        token: jwt.sign({ format, part, artifact: artifact.id }, tokenKey, {
           subject: user.id,
           audience: "artifact",
           expiresIn: "2m",
@@ -249,9 +273,14 @@ export function reportRoutes(router, db, handler) {
       const format = formatsSchema.parse(claims.format);
       const artifact = await owned(db(), user, claims.artifact);
       const { order } = artifact.entitlement;
-      const body = await render({ ...order, entitlement: artifact.entitlement }, artifact, format);
+      const body = await render(
+        { ...order, entitlement: artifact.entitlement },
+        artifact,
+        format,
+        claims.part,
+      );
       res
-        .attachment(order.sku + "." + format)
+        .attachment(order.sku + (claims.part ? "-" + claims.part : "") + "." + format)
         .type(formats[format])
         .send(body);
     }),

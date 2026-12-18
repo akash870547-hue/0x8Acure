@@ -8,10 +8,12 @@ const BreachEstimator = lazy(() => import("./components/BreachEstimator/BreachEs
 const PrivacyPolicyGenerator = lazy(() => import("./components/PrivacyPolicyGenerator/PrivacyPolicyGenerator").then(module => ({ default: module.PrivacyPolicyGenerator })));
 const AssetPulseDashboard = lazy(() => import("./components/AssetPulse/AssetPulseDashboard").then(module => ({ default: module.AssetPulseDashboard })));
 const Billing = lazy(() => import("./components/Billing").then(m=>({default:m.Billing})));
-type Tool = "pricing" | "forensics" | "storeshield" | "breach" | "policy-generator" | "assetpulse";
+const DPDPForge=lazy(()=>import("./components/DPDPForge").then(m=>({default:m.DPDPForge})));
+type Tool = "dpdpforge" | "pricing" | "forensics" | "storeshield" | "breach" | "policy-generator" | "assetpulse";
 
 const tools: { id: Tool; label: string; description: string; group: string; icon: typeof Activity }[] = [
   { id: "forensics", label: "ForensiX", description: "DFIR log & artifact analysis", group: "Security operations", icon: Fingerprint },
+  { id: "dpdpforge", label: "DPDPForge", description: "Policy review & drafts", group: "Privacy & compliance", icon: FileText },
   { id: "storeshield", label: "StoreShield", description: "Application compliance audit", group: "Privacy & compliance", icon: ShieldCheck },
   { id: "breach", label: "Breach liability", description: "Statutory exposure estimator", group: "Privacy & compliance", icon: Calculator },
   { id: "policy-generator", label: "LexConsent", description: "Privacy notice generator", group: "Privacy & compliance", icon: FileText },
@@ -23,6 +25,7 @@ function toolFromLocation(): Tool {
   const view = new URLSearchParams(window.location.search).get("view");
   if (view === "storeshield" || view === "compliance") return "storeshield";
   if (view === "policy-generator") return "policy-generator";
+  if(view==="dpdpforge") return "dpdpforge";
   if (view === "pricing") return "pricing";
   if (view === "assetpulse") return "assetpulse";
   if (view === "breach" || view === "estimator") return "breach";
@@ -104,7 +107,7 @@ function App() {
         <div className="workbench-status"><span>Cyber Lab <ChevronRight size={13}/> {selected.group} <ChevronRight size={13}/> <b>{selected.label}</b></span></div>
         <ModuleErrorBoundary key={tool}>
           <Suspense fallback={<div className="panel content-loading" role="status">Loading {selected.label}…</div>}>
-            {tool === "pricing" ? <Billing/> : tool === "forensics" ? <ForensicsEngine/> : tool === "storeshield" ? <AppComplianceScanner/> : tool === "policy-generator" ? <PrivacyPolicyGenerator/> : tool === "assetpulse" ? <AssetPulseDashboard/> : <BreachEstimator/>}
+            {tool==="dpdpforge"?<DPDPForge/>:tool === "pricing" ? <Billing/> : tool === "forensics" ? <ForensicsEngine/> : tool === "storeshield" ? <AppComplianceScanner/> : tool === "policy-generator" ? <PrivacyPolicyGenerator/> : tool === "assetpulse" ? <AssetPulseDashboard/> : <BreachEstimator/>}
           </Suspense>
         </ModuleErrorBoundary>
       </main>

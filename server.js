@@ -1,3 +1,4 @@
+import {forgeApi} from "./services/dpdpforge/api.js";
 import { z } from "zod";
 import { academyFiles, browserFiles } from "./lib/public-files.js";
 import "./config/env.js";
@@ -78,6 +79,7 @@ const authLimiter=rateLimit({windowMs:15*60_000,limit:10,standardHeaders:"draft-
 app.use("/api",apiLimiter);
 app.use("/api/auth/login",authLimiter);
 app.use("/api/auth/register",authLimiter);
+app.use("/api/dpdpforge",forgeApi());
 app.use("/api",billingApi());
 app.use("/api",createFeatureApi());
 app.use("/api/asset-monitor",createAssetMonitorApi());

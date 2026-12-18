@@ -98,3 +98,5 @@
 .cyber-sidebar .side-item[data-tool="pricing"] {
   --tool-accent: #58f2bd;
 }
+
+.bill-part{max-width:100%;background:#0d151e;color:#eef6ff;border:1px solid #34485d;padding:10px;border-radius:8px}
