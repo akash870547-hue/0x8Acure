@@ -225,14 +225,72 @@
   }
 
 
+  // This endpoint only evaluates an answer. Progress is recorded once below.
   async function checkQuestion(question,answer){
-    const response=await fetch(window.DPDP_API_URL("/api/academy-grade"),{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({questionId:question.id,answer})
-    });
-    const feedback=await response.json();
-    if(!response.ok||typeof feedback.correct!=="boolean") throw new Error("Grading unavailable");
-    return feedback;
+    const url=window.DPDP_API_URL("/api/academy-grade");
+    const body=JSON.stringify({questionId:question.id,answer});
+    for(let attempt=0;attempt<2;attempt++){
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),12000);
+      try{
+        const response=await fetch(url,{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body,signal:controller.signal
+        });
+        if(response.ok){
+          const feedback=await response.json();
+          if(typeof feedback?.correct!=="boolean") throw new Error("Invalid grading response");
+          return feedback;
+        }
+        if(![408,500,502,503,504].includes(response.status)) throw new Error("Grading rejected");
+      }catch(error){
+        if(error.name!=="TypeError"&&error.name!=="AbortError") throw error;
+      }finally{
+        clearTimeout(timer);
+      }
+      if(!attempt) await new Promise(resolve=>setTimeout(resolve,350));
+    }
+    throw new Error("Grading unavailable");
+  }
+
+  const pendingGrades=new Set();
+  function submitButton(question,attribute){
+    const busy=pendingGrades.has(question.id);
+    return '<button type="button" class="btn primary" '+attribute+' aria-live="polite"'+
+      (busy?' disabled aria-busy="true">Checking answer...':'>Submit answer')+'</button>';
+  }
+
+  async function submitGrade(id,rs,questions,index){
+    const q=questions[index],answer=rs.answers[index];
+    if(!q||pendingGrades.has(q.id)) return;
+    if(answer===undefined||(Array.isArray(answer)&&!answer.length)){
+      toastMsg("Choose an answer first.");
+      return;
+    }
+    const current=()=>state.roomQuiz[id]===rs&&rs.answers[index]===answer;
+    function refresh(){
+      if(view==="room"&&roomId===id) roomView();
+      if(view==="quizRun"&&activeTaskId===id) renderQuiz();
+    }
+    pendingGrades.add(q.id);
+    refresh();
+    let feedback;
+    try{
+      feedback=await checkQuestion(q,answer);
+    }catch{
+      if(current()) toastMsg("Could not check your answer. Your selection is saved. Try again.");
+    }finally{
+      pendingGrades.delete(q.id);
+    }
+    if(feedback&&current()){
+      rs.results[index]=feedback.correct;
+      rs.feedback||={};
+      rs.feedback[index]=feedback;
+      const correct=Object.values(rs.results).filter(Boolean).length;
+      rs.bestScore=Math.max(Number(rs.bestScore||0),Math.round(correct/questions.length*100));
+      save();
+    }
+    refresh();
   }
   function rqQuestionControl(q,selected){
     if(q.type==="multi-select"){
@@ -434,7 +492,7 @@
       '<h3>'+esc(q.prompt)+'</h3>'+
       '<div class="challenge-options">'+options+'</div>'+
       (hint?'<details class="task-details"><summary>Need a hint?</summary><ul class="task-copy">'+hint+'</ul></details>':"")+
-      '<div class="hero-actions"><button type="button" class="btn primary" data-room-submit="'+index+'">Submit answer</button></div>'+
+      '<div class="hero-actions">'+submitButton(q,'data-room-submit="'+index+'"')+'</div>'+
       resultHtml+
       '<p class="muted">Source: '+esc(q.citation?.reference||"See cited room provision")+'</p>'+
       '</article>';
@@ -492,6 +550,8 @@
   async function roomView(){
     const p=path(),m=mod(),r=room();
     if(!p||!m||!r){view="paths";return render();}
+    const cached=window.__roomRegistry?.rooms.find(item=>item.id===r.id);
+    if(cached){appEl.innerHTML=roomContentHtml(cached);return;}
     const requestedRoomId=r.id;
     appEl.innerHTML='<div class="panel room-loading" role="status">Loading validated room content…</div>';
     try{
@@ -507,19 +567,11 @@
     }
   }
 
-  async function submitRoomAnswer(index){
-    const legal=(window.__roomRegistry?.rooms||[]).find(x=>x.id===roomId); if(!legal)return;
-    const q=legal.tasks.flatMap(t=>t.questions||[])[Number(index)],rs=roomQuizMeta(legal).rs,raw=rs.answers[String(index)];
-    if(raw===undefined){toastMsg("Choose an answer first");return;}
-    let feedback;
-    try { feedback=await checkQuestion(q,raw); }
-    catch { toastMsg("Could not check your answer. Reconnect and retry."); return; }
-    if(rs.answers[String(index)]!==raw||state.roomQuiz[legal.id]!==rs) return;
-    rs.results[String(index)]=feedback.correct;
-    rs.feedback||(rs.feedback={});
-    rs.feedback[String(index)]=feedback;
-    const total=legal.tasks.reduce((n,t)=>n+(t.questions||[]).length,0),correct=Object.values(rs.results).filter(Boolean).length,score=total?Math.round(correct/total*100):0;
-    rs.bestScore=Math.max(Number(rs.bestScore||0),score); save(); render();
+  function submitRoomAnswer(index){
+    const legal=window.__roomRegistry?.rooms.find(room=>room.id===roomId);
+    if(!legal) return;
+    const {rs,questions}=roomQuizMeta(legal);
+    return submitGrade(legal.id,rs,questions,index);
   }
   async function leaderboard() {
     if(localStorage.getItem("0x8acure-leaderboard-optin")!=="yes"){
@@ -583,20 +635,8 @@
     return {total,correct,score:total?Math.round(correct/total*100):0,best:Number(rs.bestScore||0)};
   }
 
-  async function quizSubmit(){
-    const key=String(quizIndex),rs=quizAnswerStore(),answer=rs.answers?.[key];
-    if(answer===undefined){toastMsg("Choose an answer first.");return;}
-    try{
-      const question=quizTasks[quizIndex];
-      const feedback=await checkQuestion(question,answer);
-      if(view!=="quizRun"||quizTasks[quizIndex]!==question||quizAnswerStore()!==rs||rs.answers[key]!==answer) return;
-      rs.results[key]=!!feedback.correct;
-      rs.feedback[key]=feedback;
-      const correctCount=Object.values(rs.results||{}).filter(Boolean).length;
-      rs.bestScore=Math.max(Number(rs.bestScore||0),Math.round(correctCount/quizTasks.length*100));
-      save();
-      renderQuiz();
-    }catch(error){toastMsg("Could not check your answer. Reconnect and retry.");}
+  function quizSubmit(){
+    return submitGrade(activeTaskId,quizAnswerStore(),quizTasks,quizIndex);
   }
 
   function renderQuiz(){
@@ -611,7 +651,7 @@
       '<div class="room-shell"><section class="room-learning"><div class="panel"><div class="kicker">'+esc(q.type||"QUESTION")+'</div><div class="question">'+esc(q.prompt||"")+'</div>'+
       rqQuestionControl(q,selected)+(feedback?'<div class="feedback '+(feedback.correct?"success":"error")+'"><b>'+(feedback.correct?"Correct":"Incorrect")+'</b><br>'+esc(feedback.explanation||"")+(feedback.wrongReasons?'<br><br><b>Wrong-option reasons:</b><br>'+esc(feedback.wrongReasons):"")+'</div>':"")+
       '</div></section><aside class="challenge-panel"><div class="score-card"><b>Current score: '+quizScore().score+'%</b><span>Pass mark: 70% · Best: '+Number(rs.bestScore||0)+'%</span></div>'+
-      (feedback?'<button class="btn primary" data-action="quiz-next-room">'+(quizIndex+1<quizTasks.length?"Next question":"Finish quiz")+'</button>':'<button class="btn primary" data-action="quizsubmit">Submit answer</button>')+
+      (feedback?'<button class="btn primary" data-action="quiz-next-room">'+(quizIndex+1<quizTasks.length?"Next question":"Finish quiz")+'</button>':submitButton(q,'data-action="quizsubmit"'))+
       '<button class="btn ghost" data-action="quiz-room-reset">Retry from start</button></aside></div>';
   }
 

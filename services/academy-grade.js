@@ -1,9 +1,9 @@
 import bank from "../content/tasks.json" with { type: "json" };
-import registry from "../content/legal-room-content.json" with { type: "json" };
 
 const questions = new Map(bank.tasks.map(question => [question.id, question]));
-for (const room of registry.rooms) {
-  questions.set(room.id + "-baseline-q1", {
+const roomIds = new Set(bank.tasks.map(question => question.id.replace(/-t\d+$/, "")));
+for (const roomId of roomIds) {
+  questions.set(roomId + "-baseline-q1", {
     options: Array(4), answer: 0,
     explanation: "Use the cited official Act/Rules provision as the primary source for this learning room."
   });
