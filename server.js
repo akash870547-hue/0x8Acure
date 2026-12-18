@@ -1,4 +1,6 @@
 import "./config/env.js";
+import { assets, references, learnerFiles, publicRoom, publicQuestion } from "./services/academy-content.js";
+import academyGrade from "./services/academy-grade.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -82,15 +84,13 @@ app.all("/api/create-order",handleRazorpayRequest);
 app.all("/api/verify-payment",handleRazorpayRequest);
 app.use("/app",express.static(path.join(root,"public","app"),{index:false,maxAge:"1y",immutable:true,setHeaders(res,filePath){if(path.basename(filePath)==="index.html")res.setHeader("Cache-Control","no-cache");}}));
 app.get(/^\/app(?:\/.*)?$/, (req,res)=>res.sendFile(path.join(root,"public","app","index.html")));
-const privateAsset=(req,res,next)=>{
-  const pathname=decodeURIComponent(req.path).replace(/\\/g,"/");
-  if(/^\/(?:prisma|supabase|scripts|docs|\.github|\.git|node_modules)(?:\/|$)/i.test(pathname)||
-    /^\/(?:\.env|package(?:-lock)?\.json|server\.js|README\.md|SUPABASE_SETUP\.md|schema\.sql|render\.yaml|coverage-map\.md)$/i.test(pathname)||
-    /^\/content\/(?:legal-room-content|chapter-ii-rooms|tasks)\.json$/i.test(pathname)) return res.sendStatus(404);
-  next();
-};
-app.use(privateAsset);
-app.use(express.static(root,{dotfiles:"deny",etag:true,maxAge:process.env.NODE_ENV==="production"?"1h":0}));
+app.post("/api/academy-grade", academyGrade);
+const staticAssets = express.static(root, { etag:true, maxAge:process.env.NODE_ENV==="production"?"1h":0 });
+const allowedPaths = new Set(["/", ...assets.map(name => "/" + name), ...references.map(name => "/content/" + name)]);
+app.use((req,res,next) => allowedPaths.has(req.path) ? staticAssets(req,res,next) : next());
+for (const [name, data] of Object.entries(learnerFiles(legalRoomRegistry, taskRegistry))) {
+  app.get("/content/" + name, (req,res) => res.json(data));
+}
 
 function token(user){ return jwt.sign({sub:user.id,role:user.role,email:user.email},secret,{expiresIn:"7d"}); }
 function auth(req,res,next){
@@ -145,21 +145,19 @@ app.get("/api/tasks/room/:roomId",(req,res)=>{
   const roomId=String(req.params.roomId||"");
   const room=curriculumRegistry.paths.flatMap(p=>p.modules||[]).flatMap(m=>m.rooms||[]).find(r=>r.id===roomId);
   if(!room) return res.status(404).json({error:"Room not found"});
-  const tasks=(taskRegistry.tasks||[]).filter(t=>t.id.startsWith(roomId+"-")).map(({correct_answer,...publicTask})=>publicTask);
+  const tasks=(taskRegistry.tasks||[]).filter(t=>t.id.startsWith(roomId+"-")).map(publicQuestion);
   res.json({room,tasks});
 });
 
 app.get("/api/legal-rooms",(req,res)=>{
-  const rooms=JSON.parse(JSON.stringify(secureLegalRooms));
-  for(const room of rooms) for(const task of room.tasks||[]) for(const question of task.questions||[]) {delete question.answer;delete question.correct_answer;}
+  const rooms=secureLegalRooms.map(publicRoom);
   res.set("Cache-Control","public, max-age=60").json({rooms,last_verified:legalRoomRegistry.last_verified});
 });
 
 app.get("/api/legal-rooms/:roomId",(req,res)=>{
   const room=secureLegalRooms.find(r=>r.id===String(req.params.roomId||""));
   if(!room) return res.status(404).json({error:"Legal room not found"});
-  const safe=JSON.parse(JSON.stringify(room));
-  for(const task of safe.tasks||[]) for(const q of task.questions||[]) {delete q.answer;delete q.correct_answer;}
+  const safe=publicRoom(room);
   res.json({room:safe,last_verified:legalRoomRegistry.last_verified});
 });
 
@@ -195,7 +193,7 @@ app.post("/api/legal-tasks/:taskId/answer",(req,res)=>{
 });
 
 app.get("/api/tasks/quiz",(req,res)=>{
-  const tasks=(taskRegistry.tasks || []).map(({correct_answer, ...publicTask})=>publicTask);
+  const tasks=(taskRegistry.tasks || []).map(publicQuestion);
   res.json({tasks,last_verified:taskRegistry.last_verified});
 });
 

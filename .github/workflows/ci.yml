@@ -31,3 +31,4 @@ jobs:
       - run: node --check certificate-ui.js
       - run: node scripts/validate-room-content.js
       - run: node tests/quiz-types.test.js
+      - run: node --test tests/academy-content.test.js
