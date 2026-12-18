@@ -12,8 +12,6 @@
     console.error("[DPDP] Could not restore saved progress; starting with fresh progress.", error);
   }
   const state = Object.assign({xp:0,theme:"dark",completed:{},quizScore:0,quizDone:false}, saved);
-  const ROOM_CACHE = "dpdp-legal-room-cache-v1";
-  const TASK_CACHE = "dpdp-task-bank-cache-v1";
   const CASE_CACHE = "dpdp-case-studies-cache-v1";
 
   let view = "home";
@@ -149,15 +147,27 @@
   function home() {
     const current = DPDP_CURRICULUM.find(p => (p.modules||[]).flatMap(m=>m.rooms||[]).some(r=>!state.completed[r.id]));
     const earned = badges();
+    const total = allRooms().length;
+    const done = completedRooms();
+    const percent = Math.round(done / Math.max(total, 1) * 100);
+    const workbenches = [
+      ["breach", "01", "Breach liability", "Assess statutory exposure and potential penalties."],
+      ["forensics", "02", "Digital forensics", "Inspect logs and artifacts in the DFIR workbench."],
+      ["storeshield", "03", "App compliance", "Review an app against privacy and security requirements."],
+      ["policy-generator", "04", "Privacy notices", "Draft a structured privacy policy with LexConsent."],
+      ["assetpulse", "05", "Asset monitoring", "Explore the AssetPulse monitoring dashboard."]
+    ];
+    const currentRooms = current ? (current.modules||[]).flatMap(m=>m.rooms||[]) : [];
+    const currentDone = currentRooms.filter(r=>state.completed[r.id]).length;
     appEl.innerHTML =
-      '<section class="dashboard-head"><div><div class="eyebrow">0x8Acure · Dashboard</div><h1>Continue your DPDP training.</h1><p>Three ordered paths, official-source rooms, practical scenarios and cited challenges.</p></div>' +
-      '<div class="dash-actions"><button class="btn primary" data-action="continue">' + (current ? "Continue learning" : "Explore paths") + '</button><button class="btn ghost" data-action="paths">Path overview</button></div></section>' +
-      '<section class="metric-grid dashboard-metrics"><div class="metric"><b>' + state.xp + '</b><span>XP earned</span></div><div class="metric"><b>' + completedRooms() + '</b><span>Rooms completed</span></div><div class="metric"><b>' + (state.streak || 0) + '</b><span>Day streak</span></div><div class="metric"><b>' + earned.length + '</b><span>Badges</span></div></section>' +
-      '<section class="dashboard-grid"><div><div class="section-head"><div><h2>Current path</h2><p>' + (current ? esc(current.name) : "All paths complete") + '</p></div></div>' +
-      (current ? '<button class="path-card current-path" data-path="' + current.id + '"><div class="card-top"><span class="badge cyan">' + esc(current.level) + '</span><span class="badge">' + esc(current.tag) + '</span></div><h3>' + esc(current.name) + '</h3><p>' + esc(current.description) + '</p><div class="path-meta"><span>Continue in order</span><span>Official sources</span></div></button>' : '<div class="panel"><div class="notice">You have completed the available rooms.</div></div>') +
-      '</div><aside><div class="section-head"><div><h2>Badges</h2><p>Earned locally on this browser.</p></div></div><div class="badge-stack">' +
-      (earned.length ? earned.map(x=>'<span class="achievement"><b>0x8A</b>'+esc(x)+'</span>').join("") : '<div class="panel muted">Complete rooms to earn badges.</div>') +
-      '</div><div class="section-head"><div><h2>Leaderboard</h2><p>Opt in before viewing public rankings.</p></div></div><button class="panel optin-card" data-action="leaderboard"><b>View leaderboard</b><span>Participation is opt-in.</span></button></aside></section>';
+      '<section class="dashboard-head"><div><div class="eyebrow">Learning workspace / Overview</div><h1>Make privacy<br>part of your practice.</h1><p>Understand India’s data protection framework, practice real-world scenarios and apply your knowledge in security workbenches.</p><div class="dash-actions"><button class="btn primary" data-action="' + (current ? "continue" : "paths") + '">' + (current ? "Resume learning" : "Explore paths") + ' <span aria-hidden="true">→</span></button><button class="btn ghost" data-action="quiz">Practice a challenge</button></div></div><div class="academy-overview"><div class="academy-overview-top"><span>Your learning progress</span><span class="kicker">ROOMS</span></div><strong>' + done + '<small> / ' + total + '</small></strong><div class="progress-track" role="progressbar" aria-label="Rooms completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><div class="progress-fill" style="width:' + percent + '%"></div></div><div class="academy-overview-bottom"><span>' + percent + '% completed</span><button class="text-action" data-action="progress">View progress →</button></div></div></section>' +
+      '<section class="metric-grid dashboard-metrics" aria-label="Learning statistics"><div class="metric"><span>Experience points</span><b>' + esc(state.xp) + '</b></div><div class="metric"><span>Rooms completed</span><b>' + done + '</b></div><div class="metric"><span>Day streak</span><b>' + esc(state.streak || 0) + '</b></div><div class="metric"><span>Badges earned</span><b>' + earned.length + '</b></div></section>' +
+      '<section class="dashboard-grid"><div><div class="section-head"><div><h2>Continue learning</h2><p>Pick up where you left off.</p></div><button class="text-action" data-action="paths">All paths →</button></div>' +
+      (current ? '<button class="path-card current-path" data-path="' + esc(current.id) + '"><div class="card-top"><span class="badge cyan">' + esc(current.level) + '</span><span class="kicker">' + currentDone + ' / ' + currentRooms.length + ' rooms</span></div><h3>' + esc(current.name) + '</h3><p>' + esc(current.description) + '</p><div class="progress-track"><div class="progress-fill" style="width:' + Math.round(currentDone/Math.max(currentRooms.length,1)*100) + '%"></div></div><div class="path-meta"><span>Official-source curriculum</span><span>Open path →</span></div></button>' : '<div class="panel"><div class="notice">You have completed the available rooms.</div></div>') +
+      '</div><aside><div class="section-head"><div><h2>Achievements</h2><p>Your milestones in this browser.</p></div></div><div class="badge-stack">' +
+      (earned.length ? earned.map(x=>'<span class="achievement"><b>0x8A</b>'+esc(x)+'</span>').join("") : '<div class="panel muted">Complete a room to earn your first badge.</div>') +
+      '</div><button class="panel optin-card" data-action="leaderboard"><b>Explore leaderboard →</b><span>Public ranking is opt-in.</span></button></aside></section>' +
+      '<section class="academy-workbenches"><div class="section-head"><div><h2>Security workbenches</h2><p>Put privacy and defensive security concepts into practice.</p></div><a class="text-action" href="app/">Open Cyber Lab →</a></div><div class="workbench-list">' + workbenches.map(([id,n,title,description])=>'<a class="workbench-row" href="app/?view='+id+'"><span class="workbench-number">'+n+'</span><span><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small></span><span class="workbench-arrow" aria-hidden="true">↗</span></a>').join("") + '</div></section>';
   }
 
   function paths() {
@@ -213,23 +223,6 @@
   }
 
 
-  function rqArrayEqual(a,b){ return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]); }
-  function rqSorted(a){ return [...a].sort((x,y)=>x-y); }
-  function rqGrade(q,raw){
-    const expected=q.answer!==undefined?q.answer:q.correct_answer;
-    if(raw===undefined||raw===null) return false;
-    if(q.type==="multi-select") return Array.isArray(raw)&&Array.isArray(expected)&&rqArrayEqual(rqSorted(raw),rqSorted(expected));
-    if(q.type==="order"||q.type==="match") return Array.isArray(raw)&&Array.isArray(expected)&&rqArrayEqual(raw,expected);
-    return raw===expected;
-  }
-  function rqWrongReasons(q,raw,correct){
-    if(correct) return "";
-    if(q.type==="multi-select"&&Array.isArray(q.options)){
-      const chosen=new Set(Array.isArray(raw)?raw:[]), expected=new Set(Array.isArray(q.answer)?q.answer:[]);
-      return q.options.map((opt,i)=>expected.has(i)?(chosen.has(i)?"":"Missing correct option: "+opt):(chosen.has(i)?(q.why_wrong?.[i]||"This option should not be selected."): "")).filter(Boolean).join(" ");
-    }
-    return Array.isArray(q.why_wrong)?q.why_wrong.filter(Boolean).join(" "):"Review the cited provision and exact answer shape.";
-  }
   function rqQuestionControl(q,selected){
     if(q.type==="multi-select"){
       const chosen=new Set(Array.isArray(selected)?selected:[]);
@@ -304,118 +297,20 @@
           if(!questions.length) throw new Error(label+" room "+room.id+" has no assessment questions.");
           if(questions.some(question=>!question||typeof question.id!=="string"||typeof question.prompt!=="string"||
             !Array.isArray(question.options)||question.options.length<2||
-            !(question.type==="multi-select"
-              ? Array.isArray(question.correct_answer)&&question.correct_answer.length>0&&question.correct_answer.every(index=>Number.isInteger(index)&&index>=0&&index<question.options.length)
-              : Number.isInteger(question.correct_answer)&&question.correct_answer>=0&&question.correct_answer<question.options.length)||
-            typeof question.explanation!=="string"||!question.citation?.reference)){
+            !question.citation?.reference)){
             throw new Error(label+" room "+room.id+" contains an invalid assessment question.");
           }
         }
         return {...(Array.isArray(raw)?{}:raw),rooms};
       };
-      const validateTasks=(raw,label)=>{
-        if(!Array.isArray(raw?.tasks)||!raw.tasks.length) throw new Error(label+" must contain a non-empty tasks array.");
-        const ids=new Set();
-        for(const task of raw.tasks){
-          if(!task||typeof task.id!=="string"||!task.id||typeof task.prompt!=="string"||
-            !Array.isArray(task.options)||task.options.length<2||
-            !(task.type==="multi-select"
-              ? Array.isArray(task.correct_answer)&&task.correct_answer.length>0&&task.correct_answer.every(index=>Number.isInteger(index)&&index>=0&&index<task.options.length)
-              : Number.isInteger(task.correct_answer)&&task.correct_answer>=0&&task.correct_answer<task.options.length)||
-            typeof task.explanation!=="string"){
-            throw new Error(label+" contains an invalid task or answer.");
-          }
-          if(ids.has(task.id)) throw new Error(label+" contains duplicate task ID "+task.id+".");
-          ids.add(task.id);
-        }
-        return raw;
-      };
-      const contentFiles=window.DPDP_ROOM_CONTENT_FILES||{
-        registry:new URL("content/legal-room-content.json",document.baseURI).pathname,
-        tasks:new URL("content/tasks.json",document.baseURI).pathname
-      };
-      const [legalResult,tasksResult]=await Promise.allSettled([
-        fetchJson(contentFiles.registry,"content/legal-room-content.json"),
-        fetchJson(contentFiles.tasks,"content/tasks.json")
-      ]);
-      if(tasksResult.status==="rejected") console.error("[DPDP] Could not fetch content/tasks.json; checking validated local cache.",tasksResult.reason);
-      if(legalResult.status==="rejected") console.error("[DPDP] Could not fetch content/legal-room-content.json; checking validated local cache.",legalResult.reason);
-
-      let taskBank=null;
-      if(tasksResult.status==="fulfilled"){
-        try{
-          taskBank=validateTasks(tasksResult.value,"tasks.json");
-          cacheContent(TASK_CACHE,taskBank);
-        }catch(error){
-          console.error("[DPDP] tasks.json schema error:",error);
+      const registry=validateRegistry(await DPDP_API.request("/api/legal-rooms?catalog=academy"),"Academy API");
+      for(const room of registry.rooms) for(const group of room.tasks){
+        for(const question of group.questions||[]){
+          if(question.type==="order-the-steps") question.type="order";
         }
       }
-      if(!taskBank) taskBank=readCachedContent(TASK_CACHE,"cached tasks.json",validateTasks);
-      const taskEntries=taskBank?.tasks||[];
-      if(!taskEntries.length) console.error("[DPDP] No valid task bank is available; using validated questions embedded in the room registry.");
-
-      let registry=null;
-      if(legalResult.status==="fulfilled"){
-        try{
-          registry=validateRegistry(legalResult.value,"legal-room-content.json");
-          cacheContent(ROOM_CACHE,registry);
-        }catch(error){
-          console.error("[DPDP] legal-room-content.json schema error:",error);
-        }
-      }
-      if(!registry) registry=readCachedContent(ROOM_CACHE,"cached legal-room-content.json",validateRegistry);
-      if(!registry){
-        console.warn("[DPDP] No valid fetched or cached room registry is available; building an in-memory emergency registry.");
-        if(typeof window.DPDP_BUILD_ROOM_FALLBACK!=="function") throw new Error("No valid room content or in-memory fallback is available.");
-        registry=validateRegistry(window.DPDP_BUILD_ROOM_FALLBACK(),"in-memory room fallback");
-      }
-      const roomIds=registry.rooms.map(room=>room.id);
-      const questionsByRoom=new Map();
-      for(const task of taskEntries){
-        const roomId=roomIds.filter(id=>task.id.startsWith(id+"-t")).sort((a,b)=>b.length-a.length)[0];
-        if(!roomId) continue;
-        if(!questionsByRoom.has(roomId)) questionsByRoom.set(roomId,[]);
-        questionsByRoom.get(roomId).push(task);
-      }
-
-      registry.rooms=registry.rooms.map(room=>{
-        const catalog=new Map((questionsByRoom.get(room.id)||[]).map(task=>[task.id,task]));
-        const taskGroups=Array.isArray(room.tasks)?room.tasks:[];
-        const embeddedIds=new Set();
-        const normalizedGroups=taskGroups.map(group=>{
-          const questions=Array.isArray(group?.questions)?group.questions:[];
-          const normalized=questions.map(question=>{
-            if(!question||typeof question.id!=="string") return question;
-            embeddedIds.add(question.id);
-            const catalogQuestion=catalog.get(question.id)||{};
-            const merged={...catalogQuestion,...question};
-            merged.type=merged.type==="order-the-steps"?"order":merged.type;
-            merged.answer=merged.answer??merged.correct_answer??catalogQuestion.correct_answer;
-            merged.correct_answer=merged.correct_answer??merged.answer;
-            merged.section_reference=merged.section_reference||merged.citation?.reference||catalogQuestion.citation?.reference||"";
-            merged.why=merged.why||merged.explanation||catalogQuestion.explanation||"";
-            return merged;
-          });
-          return {...group,questions:normalized};
-        });
-        const additional=(questionsByRoom.get(room.id)||[]).filter(task=>!embeddedIds.has(task.id)).map(task=>({
-          ...task,
-          type:task.type==="order-the-steps"?"order":task.type,
-          answer:task.correct_answer,
-          section_reference:task.citation?.reference||"",
-          why:task.explanation||""
-        }));
-        if(additional.length){
-          if(normalizedGroups.length) normalizedGroups[0].questions.push(...additional);
-          else normalizedGroups.push({id:room.id+"-tasks",title:"Practical Tasks",questions:additional});
-        }
-        return {...room,tasks:normalizedGroups};
-      });
-
       legalStatusByRoom=Object.fromEntries(registry.rooms.map(room=>[room.id,room.official_text_status||"UNVERIFIED"]));
       window.__roomRegistry=registry;
-      window.__quizDataSource=contentFiles.registry;
-      console.info("[DPDP] Loaded legal room registry:",registry.rooms.length,"rooms;",taskEntries.length,"task catalog entries.");
       return registry;
     })().catch(error=>{roomRegistryRequest=null;throw error;});
     return roomRegistryRequest;
@@ -487,7 +382,7 @@
       '<section class="panel theory-panel"><h2>Applied scenario</h2><h3>'+esc(caseStudy.title||"Room scenario")+'</h3><p>'+esc(caseStudy.scenario||"")+'</p><h3>Facts</h3><ul>'+facts+'</ul><h3>Investigation</h3><ol>'+steps+'</ol><p><b>Expected outcome:</b> '+esc(caseStudy.expected_outcome||"")+'</p><h3>Walkthrough</h3><div class="grid">'+walkthrough+'</div><p><b>Summary:</b> '+esc(legal.summary||"")+'</p><ul>'+cheat+'</ul><details class="task-details"><summary>Penalty and enforcement matrix</summary><div class="table-wrap"><table class="score-table"><thead><tr><th>Provision</th><th>Contravention</th><th>Maximum</th></tr></thead><tbody>'+penalties+'</tbody></table></div><p>'+esc(legal.penalty_accuracy_note||catalog.enforcement_note||penalty.guidance||"Statutory maxima are not automatic penalties.")+'</p></details></section>'+
       '<section class="panel theory-panel"><h2>Data Principal rights and escalation</h2><p>Use the applicable right and grievance workflow; check commencement and any lawful retention duties.</p>'+rights+'</section>';
     const safeguardsPanel='<section class="panel theory-panel"><div class="section-head"><div><span class="badge violet">RULE 6 · SECURITY</span><h2>Technical and organisational safeguards</h2><p>'+esc(legal.operational_safeguards?.status||catalog.commencement?.rules_effective_after_eighteen_months||"Check Rule 1 commencement.")+'</p></div></div><p>'+esc(legal.operational_safeguards?.legal_anchor||"Rule 6, DPDP Rules, 2025")+'</p>'+safeguards+'<h3>Implementation guidance (not verbatim statutory text)</h3><ul class="implementation-list">'+guidance+'</ul><div class="rich-content">'+context+'</div><ul>'+architecture+checklist+'</ul></section>';
-    const tasksPanel='<section class="panel theory-panel"><div class="section-head"><div><span class="badge amber">ASSESSMENT</span><h2>Interactive tasks and assessment</h2><p>'+questions.length+' room-specific questions · '+completed+' attempted · '+correct+' correct</p></div></div><div class="score-card"><b>Room score: '+(completed?Math.round(correct/completed*100):0)+'%</b><span>Best score: '+Number(rs.bestScore||0)+'%</span></div>'+exercises+'<div class="grid room-task-grid">'+questions.map((q,i)=>roomInlineTaskHtml(q,i,rs)).join("")+'</div><details class="task-details"><summary>Final challenge</summary><div class="task-copy"><p>'+esc(legal.final_challenge?.scenario||"")+'</p><code>'+esc(legal.final_challenge?.flag||"")+'</code></div></details></section>';
+    const tasksPanel='<section class="panel theory-panel"><div class="section-head"><div><span class="badge amber">ASSESSMENT</span><h2>Interactive tasks and assessment</h2><p>'+questions.length+' room-specific questions · '+completed+' attempted · '+correct+' correct</p></div></div><div class="score-card"><b>Room score: '+(completed?Math.round(correct/completed*100):0)+'%</b><span>Best score: '+Number(rs.bestScore||0)+'%</span></div>'+exercises+'<div class="grid room-task-grid">'+questions.map((q,i)=>roomInlineTaskHtml(q,i,rs)).join("")+'</div><details class="task-details"><summary>Final challenge</summary><div class="task-copy"><p>'+esc(legal.final_challenge?.scenario||"")+'</p></div></details></section>';
     const tabs=[["overview","Overview & Legal Basis"],["safeguards","Technical & Organizational Safeguards"],["tasks","Interactive Tasks & Assessment"]];
     const panel=activeTab==="safeguards"?safeguardsPanel:activeTab==="tasks"?tasksPanel:overview;
     return '<div class="room-heading"><div><div class="kicker">ROOM</div><h1>'+esc(legal.title)+'</h1><div class="room-stats"><span>'+esc(legal.difficulty)+'</span><span>'+esc(legal.estimated_minutes)+' min</span><span>'+status+'</span></div></div><div class="hero-actions"><button class="btn ghost" data-action="module">Back</button><button class="btn primary" data-action="room-quiz">Take Full Quiz</button></div></div>'+
@@ -514,12 +409,24 @@
     }
   }
 
-  function submitRoomAnswer(index){
+  async function gradeAnswer(id,index,answer){
+    const feedback=await DPDP_API.request("/api/legal-quizzes/"+encodeURIComponent(id)+"/answer",{
+      method:"POST",body:JSON.stringify({catalog:"academy",index,answer})
+    });
+    if(typeof feedback.correct!=="boolean") throw new Error("Quiz service unavailable.");
+    return feedback;
+  }
+
+  async function submitRoomAnswer(index){
     const legal=(window.__roomRegistry?.rooms||[]).find(x=>x.id===roomId); if(!legal)return;
-    const q=legal.tasks.flatMap(t=>t.questions||[])[Number(index)],rs=roomQuizMeta(legal).rs,raw=rs.answers[String(index)];
+    const rs=roomQuizMeta(legal).rs,raw=rs.answers[String(index)];
     if(raw===undefined){toastMsg("Choose an answer first");return;}
-    const ok=rqGrade(q,raw); rs.results[String(index)]=ok; rs.feedback||(rs.feedback={});
-    rs.feedback[String(index)]={correct:ok,explanation:q.why||"Review the cited provision.",wrongReasons:rqWrongReasons(q,raw,ok)};
+    try{
+      const feedback=await gradeAnswer(legal.id,Number(index),raw);
+      rs.results[String(index)]=feedback.correct;
+      rs.feedback||(rs.feedback={});
+      rs.feedback[String(index)]=feedback;
+    }catch(error){toastMsg(error.message||"Could not check this answer.");return;}
     const total=legal.tasks.reduce((n,t)=>n+(t.questions||[]).length,0),correct=Object.values(rs.results).filter(Boolean).length,score=total?Math.round(correct/total*100):0;
     rs.bestScore=Math.max(Number(rs.bestScore||0),score); save(); render();
   }
@@ -589,21 +496,7 @@
     const key=String(quizIndex),rs=quizAnswerStore(),answer=rs.answers?.[key];
     if(answer===undefined){toastMsg("Choose an answer first.");return;}
     try{
-      let feedback;
-      try{
-        feedback=await DPDP_API.request("/api/legal-quizzes/"+encodeURIComponent(activeTaskId)+"/answer",{
-          method:"POST",body:JSON.stringify({index:quizIndex,answer})
-        });
-      }catch(apiError){
-        console.warn("[DPDP] Quiz API unavailable; grading this assessment locally.",apiError);
-        const q=quizTasks[quizIndex];
-        const correct=rqGrade(q,answer);
-        feedback={
-          correct,
-          explanation:q.explanation||q.why||"Review the cited provision and exact answer.",
-          wrongReasons:correct?"":rqWrongReasons(q,answer,false)
-        };
-      }
+      const feedback=await gradeAnswer(activeTaskId,quizIndex,answer);
       rs.results[key]=!!feedback.correct;
       rs.feedback[key]=feedback;
       const correctCount=Object.values(rs.results||{}).filter(Boolean).length;
@@ -726,6 +619,11 @@
 
   function render() {
     save();
+    const navView = ["path", "module", "room"].includes(view) ? "paths" : view === "quizRun" ? "quiz" : view;
+    document.querySelectorAll(".nav-links [data-action]").forEach(button => {
+      if (button.dataset.action === navView) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
     if (view === "paths") paths();
     else if (view === "path") pathView();
     else if (view === "module") {

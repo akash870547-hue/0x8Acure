@@ -13,7 +13,7 @@ type Destination = { id: string; channel_type: "telegram" | "discord"; destinati
 type Dashboard = { domains: Domain[]; subscription: Subscription; destinations: Destination[] };
 type LinkToken = { token: string; botUrl: string; expiresAt: string };
 type Filter = "all" | "new" | "active";
-const apiBase = (import.meta.env.VITE_API_BASE_URL || "https://zerox8acure-dpdp-ctf.onrender.com").replace(/\/$/, "");
+const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 async function request<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);

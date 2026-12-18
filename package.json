@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node scripts/vercel-build.mjs && vitest run tests/phase0.test.js && node tests/quiz-types.test.js && node scripts/validate-room-content.js",
     "dev": "concurrently -k \"node server.js\" \"vite --configLoader runner --config frontend/vite.config.ts --host 0.0.0.0\"",
     "start": "node server.js",
     "build": "prisma generate && vite --configLoader runner --config frontend/vite.config.ts build",
@@ -50,8 +51,10 @@
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.2",
     "concurrently": "^9.2.1",
+    "supertest": "^7.3.2",
     "typescript": "^5.9.2",
-    "vite": "^7.1.7"
+    "vite": "^7.1.7",
+    "vitest": "^3.2.6"
   },
   "engines": {
     "node": ">=20.19.0"

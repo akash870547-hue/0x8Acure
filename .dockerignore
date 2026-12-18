@@ -6,3 +6,6 @@ public/app
 !.env.example
 data/*.db
 coverage
+
+_site
+data/*.db-*
