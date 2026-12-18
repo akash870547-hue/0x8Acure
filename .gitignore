@@ -13,3 +13,6 @@ public/app/
 .npm-cache/
 
 knowledge/
+public/content/lessons.json
+public/content/questions.json
+_site/

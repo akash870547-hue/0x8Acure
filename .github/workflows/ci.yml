@@ -9,8 +9,6 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/0x8acure
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +17,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run build
+      - run: npm run build:vercel
       - run: node --check server.js
       - run: node --check app.js
       - run: node --check curriculum.js
@@ -31,3 +29,4 @@ jobs:
       - run: node --check certificate-ui.js
       - run: node scripts/validate-room-content.js
       - run: node tests/quiz-types.test.js
+      - run: node --test tests/academy-content.test.js

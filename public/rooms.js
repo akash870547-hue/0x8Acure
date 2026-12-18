@@ -179,14 +179,9 @@ window.DPDP_BUILD_ROOM_FALLBACK = function(){
         type: "mcq",
         prompt: "What should you use to verify the requirements in this room?",
         options: ["The cited official Act/Rules provision", "An unverified blog", "A social-media post", "An unrelated standard"],
-        correct_answer: 0,
-        answer: 0,
-        explanation: "Use the cited official Act/Rules provision as the primary source for this learning room.",
         section_reference: room.sections || "",
         citation: {reference:room.sections || "Digital Personal Data Protection Act, 2023",source_id:"act-2023"},
         hints: [{text:"Check the cited provision in the official Gazette text."},{text:"Separate the statutory requirement from assumptions."}],
-        why: "Use the cited official Act/Rules provision as the primary source for this learning room.",
-        why_wrong: ["Correct: this uses the primary source.", "This is not an authoritative legal source.", "This is not an authoritative legal source.", "This does not establish the statutory requirement."]
       }]
     }]
   }))));
@@ -199,8 +194,8 @@ window.DPDP_SOURCE = {
   note:"https://www.meity.gov.in/writereaddata/files/Explanatory-Note-DPDP-Rules-2025.pdf"
 };
 window.DPDP_ROOM_CONTENT_FILES = Object.freeze({
-  registry:new URL("content/legal-room-content.json",document.baseURI).pathname,
-  tasks:new URL("content/tasks.json",document.baseURI).pathname
+  registry:new URL("content/lessons.json",document.baseURI).pathname,
+  tasks:new URL("content/questions.json",document.baseURI).pathname
 });
 
 
