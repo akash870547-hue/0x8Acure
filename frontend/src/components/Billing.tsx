@@ -15,6 +15,7 @@ type Purchase = {
 };
 type Catalog = { products: Product[]; demo: boolean };
 const destinations = {
+  dpdpforge: "dpdpforge",
   storeshield: "storeshield",
   instant_audit_report: "breach",
   assetpulse_pro: "assetpulse",
@@ -160,7 +161,7 @@ export function ReportCheckout({
         <CreditCard size={16} />
         {busy ? "Working…" : "Buy " + product.name + " · " + format(product.amount)}
       </button>
-      <small>Includes taxes · PDF, DOCX and HTML</small>
+      <small>Includes taxes · PDF, {sku === "dpdpforge" ? "Markdown" : "DOCX"} and HTML</small>
       {catalog?.demo && (
         <button type="button" className="btn secondary" disabled={busy} onClick={() => submit("demo")}>
           Development demo · No charge
@@ -210,6 +211,7 @@ function Pricing() {
   const { session, catalog, library, error, loading, reload } = useBilling();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [parts, setParts] = useState<Record<string, string>>({});
   async function download(id: string, format: string) {
     if (!session) return;
     setBusy(true);
@@ -218,7 +220,7 @@ function Pricing() {
       const base = "/api/billing/artifacts/" + id;
       const { token } = await api<{ token: string }>(
         base + "/token",
-        { method: "POST", body: JSON.stringify({ format }) },
+        { method: "POST", body: JSON.stringify({ format, part: parts[id] || undefined }) },
         session.access_token,
       );
       const res = await fetch(
@@ -232,7 +234,7 @@ function Pricing() {
       if (!res.ok) throw Error();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
-      a.download = "0x8Acure-" + id + "." + format;
+      a.download = "0x8Acure-" + id + (parts[id] ? "-" + parts[id] : "") + "." + format;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } catch {
@@ -255,7 +257,9 @@ function Pricing() {
           <div className="bill-grid">
             {catalog?.products.map((p) => (
               <article className="bill-card" key={p.code}>
-                <span className="eyebrow">{p.monthly ? "MONTHLY" : "ONE REPORT"}</span>
+                <span className="eyebrow">
+                  {p.monthly ? "MONTHLY" : p.code === "dpdpforge" ? "FOUR DRAFTS" : "ONE REPORT"}
+                </span>
                 <h2>{p.name}</h2>
                 <strong>
                   {format(p.amount)}
@@ -264,9 +268,11 @@ function Pricing() {
                 <p>
                   {p.monthly
                     ? "Monitor up to 15 domains."
-                    : p.code === "storeshield"
-                      ? "Application profile and extended release checklist."
-                      : "Incident summary, control review and follow-up actions."}
+                    : p.code === "dpdpforge"
+                      ? "Privacy notice, consent copy, grievance policy and rights workflow. Drafts need legal review."
+                      : p.code === "storeshield"
+                        ? "Application profile and extended release checklist."
+                        : "Incident summary, control review and follow-up actions."}
                 </p>
                 <a className="btn secondary" href={"?view=" + destinations[p.code]}>
                   Open tool <ArrowUpRight size={16} />
@@ -286,7 +292,7 @@ function Pricing() {
             <p>No active purchases. If you just paid, refresh after confirmation.</p>
           ) : null}
           {notice && <p role="alert">{notice}</p>}
-          {library.map(({ scope, product, entitlement: e, paidAt }, i) => (
+          {library.map(({ scope, sku, product, entitlement: e, paidAt }, i) => (
             <article className="bill-card bill-row" key={e.artifact?.id || i}>
               <div>
                 <h3>{product.name}</h3>
@@ -295,8 +301,22 @@ function Pricing() {
                   {new Date(e.expiresAt).toLocaleString()}
                 </p>
               </div>
+              {e.artifact && sku === "dpdpforge" && (
+                <select
+                  aria-label={"Document for " + scope}
+                  className="bill-part"
+                  value={parts[e.artifact.id] || ""}
+                  onChange={(event) => setParts({ ...parts, [e.artifact!.id]: event.target.value })}
+                >
+                  <option value="">Full pack</option>
+                  <option value="notice">Privacy notice</option>
+                  <option value="consent">Consent copy</option>
+                  <option value="grievance">Grievance policy</option>
+                  <option value="rights">Rights-request workflow</option>
+                </select>
+              )}
               {e.artifact &&
-                ["pdf", "docx", "html"].map((f) => (
+                (sku === "dpdpforge" ? ["pdf", "md", "html"] : ["pdf", "docx", "html"]).map((f) => (
                   <button
                     className="btn secondary"
                     key={f}
@@ -304,7 +324,7 @@ function Pricing() {
                     onClick={() => download(e.artifact!.id, f)}
                   >
                     <Download size={15} />
-                    {f.toUpperCase()}
+                    {f === "md" ? "Markdown" : f.toUpperCase()}
                   </button>
                 ))}
             </article>

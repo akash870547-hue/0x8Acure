@@ -138,7 +138,7 @@ Express on Render is the billing writer. GitHub Pages and Vercel must point both
 | Instant Audit Report | ₹299 per report | Active |
 | StoreShield full report | ₹299 per report | Active |
 | AssetPulse Pro | ₹499 monthly | Active |
-| DPDPForge Pack | ₹999 once | Inactive until Phase 2 |
+| DPDPForge Pack | ₹999 once | Active |
 | LaunchAudit | ₹399 per report | Inactive until Phase 3 |
 | VendorGuard | ₹799 monthly | Inactive until Phase 4 |
 | TeamDrill | ₹999 monthly per team of up to 25 | Inactive until Phase 5 |
@@ -160,3 +160,25 @@ The original Pro DPDPA Pack code is reserved for historical records. The applica
 The order records the report inputs before checkout. A verified capture creates the owned PostgreSQL artifact without a browser callback. The original purchase starts a 90-day access period. Corrections replace the current report up to three times within 30 days for the same normalized organisation, domain or StoreShield application name. Re-enter the matching name in the original tool to correct inputs. Downloads require an authenticated owner and an active paid entitlement at both token issue and redemption. The format-specific token expires after two minutes. PDF, DOCX and HTML are rendered in memory. No persistent filesystem or storage bucket is required.
 
 For billing integration tests use a separate disposable PostgreSQL database named billing_test. Set DATABASE_URL and BILLING_TEST_DATABASE_URL to that same test database, run npm run db:generate, npm run db:migrate and npm run test:billing. Tests create synthetic records and simulate provider and Supabase responses. The standard npm test command runs the platform checks after npm run build. CI runs the database suite separately.
+
+## Phase 2 · DPDPForge
+
+Open /app/?view=dpdpforge on Express. No new service, credentials or storage bucket are needed. Apply npm run db:migrate to activate just the tax-inclusive ₹999 one-time SKU. The migration requires the Phase 1 catalogue. All later products stay inactive.
+
+### Assessment
+
+POST /api/dpdpforge/text accepts a JSON text field of up to 48,000 characters within the server's 64 KiB JSON limit. POST /api/dpdpforge/url accepts a public URL in the url field. Assessment inputs are processed in memory. Avoid personal data and secret links. The response includes a rule version, an indicative score, up to three missing items in checklist order, a self-assessment date in India and evidence for each match. No policy download, script execution or JavaScript rendering takes place in the user's browser.
+
+The notice-en-v1 checklist gives each of ten English text signals ten points once. It checks data descriptions, purpose, withdrawal, rights requests, privacy contact, access, correction and erasure, grievance handling, nomination and Board complaints. “Possibly present” means a phrase matched. Context, negation, policy scope, translations, actual practices and coverage of other legal duties require separate review. HTML evidence comes from extracted text. Dynamic or unsupported pages can be assessed by pasting the relevant notice.
+
+See config/dpdp.js for the commencement schedule and source URLs. [Rule 1 of G.S.R. 846(E)](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf#page=24) and [G.S.R. 892(E)](https://www.meity.gov.in/static/uploads/2025/12/3c7ebbae0e5456f493f486e6845df86b.pdf) use publication in the Official Gazette as the reference point. The interface shows months and statutory intervals because the issue date and electronic publication metadata differ by one day. [G.S.R. 843(E)](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf#page=2) separately covers commencement of the Act. The checklist includes future provisions for preparation.
+
+### Public URL reader
+
+lib/public-text.js accepts only HTTP and HTTPS on ports 80 and 443, rejects credentials, checks every returned address and pins a public IP while preserving the original Host header and TLS identity. It checks every redirect and follows at most three. The total timeout is eight seconds. Only identity-encoded HTML and plain text up to 512 KiB are accepted. Four fetches can run concurrently per process. Per-minute URL limits are 12 per IP plus 6 per authenticated Supabase account. Guest requests use the IP limit. Pasted text is limited to 30 requests per IP per minute. These limits are per Express process. Configure the trusted proxy and CORS origins for the deployment.
+
+### Drafts and verification
+
+Use Prepare my pack to fill in the LexConsent questionnaire and the Pack tab. Review all answers, including the operational response target. The free policy and banner previews stay available. After a verified payment, My purchases offers all four drafts together or separately as PDF, Markdown or HTML. Drafts use the saved questionnaire, not the free assessment. No report file is stored on disk. The Phase 1 entitlement, expiry, refund and token checks apply. Corrections require both the same organisation and the same normalized domain.
+
+Run npm run typecheck, npm run build and npm test for the application, scoring and public reader tests. Run npm run test:billing against the disposable billing_test database described above for signed checkout events, protected pack downloads and correction checks.

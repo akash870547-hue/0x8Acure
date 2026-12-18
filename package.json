@@ -6,7 +6,7 @@
   "scripts": {
     "billing:migrate": "node scripts/migrate-billing.mjs",
     "test:billing": "vitest run tests/billing.test.js",
-    "test": "node scripts/vercel-build.mjs && vitest run tests/phase0.test.js && node tests/quiz-types.test.js && node scripts/validate-room-content.js",
+    "test": "node scripts/vercel-build.mjs && vitest run tests/phase0.test.js tests/forge.test.js && node tests/quiz-types.test.js && node scripts/validate-room-content.js",
     "dev": "concurrently -k \"node server.js\" \"vite --configLoader runner --config frontend/vite.config.ts --host 0.0.0.0\"",
     "start": "node server.js",
     "build": "prisma generate && vite --configLoader runner --config frontend/vite.config.ts build",
@@ -33,6 +33,8 @@
     "express-rate-limit": "^8.1.0",
     "framer-motion": "^12.23.0",
     "helmet": "^8.1.0",
+    "htmlparser2": "^10.1.0",
+    "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.468.0",
     "pdfkit": "^0.21.0",

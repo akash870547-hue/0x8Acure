@@ -1,4 +1,4 @@
-import { it, expect, afterAll, afterEach, vi } from "vitest";
+import { beforeEach, it, expect, afterAll, afterEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { createHmac, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -26,29 +26,32 @@ const gateway = {
   createSubscription: async () => ({ id: "sub_" + randomUUID() }),
   payment: vi.fn(),
 };
-const app = express();
-app.use(
-  express.json({
-    verify(req, res, buf) {
-      req.rawBody = buf;
-    },
-  }),
-);
-app.use(
-  "/api",
-  billingApi({
-    legacy: async () => null,
-    db: () => db,
-    authenticate: async (req) => {
-      const id = req.headers.authorization;
-      requireState(id === buyer || id === other, 401, "Login required");
-      return { id, email: id + "@example.org" };
-    },
-    gateway,
-    sync: async () => {},
-  }),
-);
-const http = request(app);
+let http;
+beforeEach(() => {
+  const app = express();
+  app.use(
+    express.json({
+      verify(req, res, buf) {
+        req.rawBody = buf;
+      },
+    }),
+  );
+  app.use(
+    "/api",
+    billingApi({
+      legacy: async () => null,
+      db: () => db,
+      authenticate: async (req) => {
+        const id = req.headers.authorization;
+        requireState(id === buyer || id === other, 401, "Login required");
+        return { id, email: id + "@example.org" };
+      },
+      gateway,
+      sync: async () => {},
+    }),
+  );
+  http = request(app);
+});
 const post = (path, data, who = buyer) =>
   http
     .post("/api/" + path)
@@ -101,13 +104,14 @@ it("serves only current prices and rejects caller pricing, future products and g
   const { body } = await http.get("/api/billing/products").expect(200);
   expect(body.products.map((p) => [p.code, p.amount])).toEqual([
     ["assetpulse_pro", 49900],
+    ["dpdpforge", 99900],
     ["instant_audit_report", 29900],
     ["storeshield", 29900],
   ]);
-  expect(await db.productSku.count({ where: { active: false } })).toBe(6);
+  expect(await db.productSku.count({ where: { active: false } })).toBe(5);
   await http.post("/api/create-order").send(order).expect(401);
   await post("create-order", { ...order, amount: 1 }).expect(400);
-  await post("create-order", { ...order, service_type: "dpdpforge" }).expect(400);
+  await post("create-order", { ...order, service_type: "launchaudit" }).expect(400);
   await post("billing/demo", order).expect(403);
   vi.stubEnv("ALLOW_DEMO_UNLOCK", "true");
   await post("billing/demo", order).expect(200);
@@ -298,3 +302,72 @@ it("escapes report data and refuses client-defined scopes during corrections", a
   const download = await post(base + "/download", ticket.body).expect(200);
   expect(download.text).toContain("&lt;b&gt;test&lt;/b&gt;");
 });
+
+it("delivers only the paid DPDPForge pack and protects each document and correction", async () => {
+  const input = {
+    version: 1,
+    organization: "Example",
+    domain: "https://example.org",
+    contactEmail: "privacy@example.org",
+    grievanceName: "Review team",
+    grievanceEmail: "help@example.org",
+    grievanceAddress: "Office 1",
+    data: ["Email address"],
+    grounds: ["Consent"],
+    processors: [],
+    storage: "India only",
+    retentionMonths: 12,
+    deletionWorkflow: "Verify then remove",
+    grievanceSla: "15",
+    purpose: "Deliver my orders",
+    service: "Test shop <draft>",
+    withdrawal: "Account preferences",
+    rights: "Rights portal",
+    identifier: "Customer ID",
+    escalation: "Board contact route",
+    consent: "I choose order updates",
+    confirmed: true,
+  };
+  const pack = { service_type: "dpdpforge", scope: "Example", input };
+  await post("create-order", { ...pack, input: { ...input, confirmed: false } }).expect(400);
+  await post("create-order", { ...pack, scope: "unrelated" }).expect(400);
+  await post("create-order", { ...pack, amount: 1 }).expect(400);
+  const { body } = await post("create-order", pack).expect(201);
+  expect(body.amount).toBe(99900);
+  expect(
+    await db.generatedArtifact.count({
+      where: { entitlement: { order: { providerOrderId: body.orderId } } },
+    }),
+  ).toBe(0);
+  const p = charge(body.orderId, 99900);
+  await webhook(captured(p)).expect(200);
+  const item = (await library()).find((row) => row.sku === "dpdpforge");
+  const base = "billing/artifacts/" + item.entitlement.artifact.id;
+  await post(base + "/token", { format: "html", part: "notice" }, other).expect(404);
+  await post(base + "/token", { format: "docx" }).expect(400);
+  await post(base + "/token", { format: "md", part: "other" }).expect(400);
+  for (const part of ["notice", "consent", "grievance", "rights", undefined]) {
+    for (const format of ["md", "html", "pdf"]) {
+      const ticket = await post(base + "/token", { format, part }).expect(200);
+      const output = await post(base + "/download", ticket.body).expect(200);
+      expect(output.headers["content-disposition"]).toContain((part ? "-" + part : "") + "." + format);
+      if (format === "pdf") expect(output.body.subarray(0, 4).toString()).toBe("%PDF");
+      else {
+        expect(output.text.match(/draft, needs legal review/g)).toHaveLength(part ? 1 : 4);
+        expect(output.text).not.toContain("<draft>");
+        if (!part)
+          for (const phrase of ["Deliver my orders", "I choose order updates", "Review team", "Customer ID"])
+            expect(output.text).toContain(phrase);
+      }
+    }
+  }
+  await post(base + "/regenerate", { ...pack, input: { ...input, domain: "other.org" } }).expect(403);
+  await post(base + "/regenerate", {
+    ...pack,
+    input: { ...input, domain: "example.org", purpose: "Corrected purpose" },
+  }).expect(200);
+  const ticket = await post(base + "/token", { format: "html" }).expect(200);
+  expect((await post(base + "/download", ticket.body)).text).toContain("Corrected purpose");
+  await webhook(refund(p)).expect(200);
+  await post(base + "/download", ticket.body).expect(404);
+}, 15000);

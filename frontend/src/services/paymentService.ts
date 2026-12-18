@@ -1,6 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 
-export type ServiceType = "instant_audit_report" | "storeshield";
+export type ServiceType = "instant_audit_report" | "storeshield" | "dpdpforge";
 type OrderResponse = { orderId: string; amount: number; currency: "INR"; name: string; keyId?: string };
 type PaymentResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
